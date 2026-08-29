@@ -1,0 +1,140 @@
+// Core-Service owns the database schema for the Event platform.
+// Ingestion-Service (Go) reads/writes these tables but never migrates them.
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Instagram accounts on the ingestion whitelist.
+model IgSource {
+  id                   BigInt      @id @default(autoincrement())
+  username             String      @unique
+  display_name         String?
+  is_active            Boolean     @default(true)
+  last_synced_at       DateTime?   @db.Timestamptz(6)
+  last_error           String?
+  consecutive_failures Int         @default(0)
+  created_at           DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime    @default(now()) @db.Timestamptz(6)
+  raw_posts            IgRawPost[]
+
+  @@index([is_active, last_synced_at], map: "idx_ig_sources_active")
+  @@map("ig_sources")
+}
+
+/// Raw landing data from the IG Business Discovery API. Not yet normalised into events.
+model IgRawPost {
+  id            BigInt    @id @default(autoincrement())
+  source_id     BigInt
+  ig_media_id   String    @unique
+  permalink     String
+  caption       String?
+  /// IMAGE | VIDEO | CAROUSEL_ALBUM
+  media_type    String
+  /// Signed CDN URL — expires after a few days, do not serve directly.
+  media_url     String?
+  thumbnail_url String?
+  posted_at     DateTime  @db.Timestamptz(6)
+  raw_payload   Json      @db.JsonB
+  first_seen_at DateTime  @default(now()) @db.Timestamptz(6)
+  last_seen_at  DateTime  @default(now()) @db.Timestamptz(6)
+  /// Marks the post as normalised into an event. NULL means Processing-Service still owes it a pass.
+  processed_at  DateTime? @db.Timestamptz(6)
+  /// SHA-256 of the caption. Ingestion resets processed_at when this changes, which queues a reprocess.
+  caption_hash  String?
+  source        IgSource  @relation(fields: [source_id], references: [id], onDelete: Cascade)
+  event         Event?
+
+  @@index([source_id, posted_at(sort: Desc)], map: "idx_ig_raw_posts_source_posted")
+  @@index([processed_at], map: "idx_ig_raw_posts_unprocessed")
+  @@map("ig_raw_posts")
+}
+
+/// Audit log of every ingestion cron run.
+model IngestionRun {
+  id             BigInt    @id @default(autoincrement())
+  /// 'instagram'
+  source_kind    String
+  started_at     DateTime  @default(now()) @db.Timestamptz(6)
+  finished_at    DateTime? @db.Timestamptz(6)
+  /// running | success | partial | failed
+  status         String
+  sources_total  Int       @default(0)
+  sources_ok     Int       @default(0)
+  sources_failed Int       @default(0)
+  posts_new      Int       @default(0)
+  posts_updated  Int       @default(0)
+  error          String?
+
+  @@map("ingestion_runs")
+}
+
+/// Physical location an event happens at. Phase 2 matches on name_normalized only —
+/// fuzzy matching is a later phase, so "BACC" and "หอศิลป์กรุงเทพ" are two rows for now.
+model Venue {
+  id              BigInt    @id @default(autoincrement())
+  name            String
+  name_normalized String    @unique
+  address_text    String?
+  lat             Float?
+  lng             Float?
+  /// NULL when geocoding found nothing — the venue still exists, it just has no pin on the map.
+  geocoded_at     DateTime? @db.Timestamptz(6)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  events          Event[]
+
+  @@map("venues")
+}
+
+/// One structured event extracted from one raw post. UNIQUE(raw_post_id) is what
+/// makes reprocessing an edited caption an UPDATE instead of a duplicate row.
+model Event {
+  id               BigInt    @id @default(autoincrement())
+  raw_post_id      BigInt    @unique
+  venue_id         BigInt?
+  title            String?
+  start_at         DateTime? @db.Timestamptz(6)
+  end_at           DateTime? @db.Timestamptz(6)
+  price_text       String?
+  category         String?
+  registration_url String?
+  /// false when the model decided the post is not about an event at all.
+  is_event         Boolean
+  /// high | medium | low
+  confidence       String
+  /// pending | approved | rejected | auto_published
+  review_status    String    @default("pending")
+  extracted_at     DateTime  @default(now()) @db.Timestamptz(6)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  raw_post         IgRawPost @relation(fields: [raw_post_id], references: [id], onDelete: Cascade)
+  venue            Venue?    @relation(fields: [venue_id], references: [id])
+
+  @@index([review_status], map: "idx_events_review_status")
+  @@index([start_at], map: "idx_events_start_at")
+  @@map("events")
+}
+
+/// Audit log of every processing cron run. Separate from ingestion_runs on purpose:
+/// different service, different binary, different failure modes.
+model ProcessingRun {
+  id              BigInt    @id @default(autoincrement())
+  /// Anthropic batch id (msgbatch_...). NULL until the batch is accepted.
+  batch_id        String?
+  started_at      DateTime  @default(now()) @db.Timestamptz(6)
+  finished_at     DateTime? @db.Timestamptz(6)
+  /// submitted | polling | completed | failed
+  status          String
+  posts_submitted Int       @default(0)
+  posts_succeeded Int       @default(0)
+  posts_failed    Int       @default(0)
+  events_geocoded Int       @default(0)
+  error           String?
+
+  @@map("processing_runs")
+}
