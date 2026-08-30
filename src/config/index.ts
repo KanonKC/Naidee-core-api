@@ -4,4 +4,5 @@ export default interface Configurations {
     env: Environment;
     port: number;
     databaseUrl: string;
+    frontendOrigin: string;
 }

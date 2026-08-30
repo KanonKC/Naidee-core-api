@@ -1,0 +1,88 @@
+import { BadRequestError, NotFoundError } from "@/errors";
+import { EventsRepository, EventWithDetail, EventWithVenue } from "@/repositories/events.repository";
+
+export interface EventListQuery {
+    from?: string;
+    to?: string;
+    category?: string;
+}
+
+function parseDate(value: string | undefined, field: string): Date | undefined {
+    if (!value) return undefined;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        throw new BadRequestError(`Invalid ${field} date`);
+    }
+    return date;
+}
+
+function serializeVenue(venue: EventWithVenue["venue"]) {
+    if (!venue) return null;
+    return {
+        id: venue.id.toString(),
+        name: venue.name,
+        address_text: venue.address_text,
+        lat: venue.lat,
+        lng: venue.lng
+    };
+}
+
+function serializeEvent(event: EventWithVenue) {
+    return {
+        id: event.id.toString(),
+        title: event.title,
+        start_at: event.start_at,
+        end_at: event.end_at,
+        price_text: event.price_text,
+        category: event.category,
+        registration_url: event.registration_url,
+        venue: serializeVenue(event.venue)
+    };
+}
+
+function serializeEventDetail(event: EventWithDetail) {
+    return {
+        ...serializeEvent(event),
+        caption: event.raw_post.caption,
+        permalink: event.raw_post.permalink,
+        media_url: event.raw_post.media_url,
+        thumbnail_url: event.raw_post.thumbnail_url,
+        source_username: event.raw_post.source.username
+    };
+}
+
+export class EventsService {
+    private readonly repository: EventsRepository;
+
+    constructor(repository: EventsRepository = new EventsRepository()) {
+        this.repository = repository;
+    }
+
+    async list(query: EventListQuery) {
+        const from = parseDate(query.from, "from");
+        const to = parseDate(query.to, "to");
+
+        if (from && to && from > to) {
+            throw new BadRequestError("`from` must be before `to`");
+        }
+
+        const events = await this.repository.list({ from, to, category: query.category });
+        return events.map(serializeEvent);
+    }
+
+    async getById(idParam: string) {
+        let id: bigint;
+        try {
+            id = BigInt(idParam);
+        } catch {
+            throw new BadRequestError("Invalid event id");
+        }
+
+        const event = await this.repository.findById(id);
+        if (!event) {
+            throw new NotFoundError("Event not found");
+        }
+
+        return serializeEventDetail(event);
+    }
+}

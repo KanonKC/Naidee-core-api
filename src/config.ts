@@ -6,8 +6,9 @@ configDotenv()
 
 const config: Configurations = {
     env: makeEnvironment(process.env.ENV || ""),
-    port: Number(process.env.PORT) || 8081,
-    databaseUrl: process.env.DATABASE_URL || ""
+    port: Number(process.env.PORT) || 8091,
+    databaseUrl: process.env.DATABASE_URL || "",
+    frontendOrigin: process.env.FRONTEND_ORIGIN || "http://localhost:3000"
 }
 
 export default config;

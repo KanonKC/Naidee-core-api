@@ -1,14 +1,18 @@
 import "dotenv/config";
+import express from "express";
+import cors from "cors";
 import config from "@/config";
 import { prisma } from "@/libs/prisma";
 import TLogger, { Layer } from "@/logging/logger";
+import routes from "@/routes";
+import { errorHandler } from "@/middleware/error-handler";
 
 const logger = new TLogger(Layer.OTHER);
 
 /**
- * Core-Service is the schema owner for the Event platform. For now it only
- * verifies that it can reach the database it migrates; the HTTP API layer
- * (controllers / services / repositories) lands in a later phase.
+ * Core-Service is the schema owner for the Event platform. It also serves the
+ * public read API (controllers → services → repositories) that the Frontend
+ * consumes.
  */
 async function main() {
     logger.setContext("core.bootstrap");
@@ -26,7 +30,16 @@ async function main() {
         process.exit(1);
     }
 
-    await prisma.$disconnect();
+    const app = express();
+    app.use(cors({ origin: config.frontendOrigin }));
+    app.use(express.json());
+    app.use("/api", routes);
+    app.use(errorHandler);
+
+    app.listen(config.port, () => {
+        console.log(`Server is listening at port: ${config.port}`)
+        logger.info({ message: "Core-Service listening", data: { port: config.port } });
+    });
 }
 
 main();

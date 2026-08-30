@@ -1,8 +1,19 @@
 # Core Service
 
-TypeScript service that **owns the database schema** for the Event platform.
+TypeScript service that **owns the database schema** for the Event platform and serves the public read API the Frontend consumes.
 
-Right now that is its whole job: hold the Prisma schema, run the migrations, and seed the Instagram whitelist. The API layer (controllers → services → repositories, as in `blaze-backend`) comes in a later phase — the skeleton for it is already in place under `src/`.
+## API
+
+```bash
+npm run dev
+```
+
+Starts an Express server on `PORT` (default `8091`), CORS-restricted to `FRONTEND_ORIGIN`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `category` |
+| GET | `/api/events/:id` | one event's detail, including its raw post's caption/permalink/media |
 
 ## Why schema ownership lives here
 
@@ -74,11 +85,14 @@ prisma/schema.prisma      the schema of record
 prisma/migrations/        migration history
 prisma/seed.ts            ig_sources whitelist seed
 src/config/, src/config.ts  typed Configurations + env loader
-src/constants/            Environment enum
-src/errors/               TError hierarchy
-src/libs/                 prisma and winston singletons
-src/logging/logger.ts     TLogger with Layer enum
-src/index.ts              bootstrap; verifies the database is reachable
+src/constants/             Environment enum
+src/errors/                TError hierarchy
+src/libs/                  prisma and winston singletons
+src/logging/logger.ts      TLogger with Layer enum
+src/controllers/           Express request handlers
+src/services/               validation + response shaping
+src/repositories/          Prisma queries
+src/routes/                 mounts controllers under /api
+src/middleware/             error-handler maps TError -> HTTP response
+src/index.ts                bootstrap; verifies the database, starts the HTTP server
 ```
-
-`src/controllers/`, `src/services/` and `src/repositories/` land when the API phase starts.
