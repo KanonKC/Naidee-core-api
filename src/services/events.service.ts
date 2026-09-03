@@ -20,7 +20,7 @@ function serializeVenue(venue: EventWithVenue["venue"]) {
     if (!venue) return null;
     return {
         id: venue.id.toString(),
-        name: venue.name,
+        name: venue.name_th ?? venue.name,
         address_text: venue.address_text,
         lat: venue.lat,
         lng: venue.lng
