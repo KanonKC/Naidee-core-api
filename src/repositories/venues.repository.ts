@@ -4,9 +4,22 @@ import { NotFoundError } from "@/errors";
 
 export interface VenueBulkUpdateItem {
     id: bigint;
-    address_text?: string;
-    lat?: number;
-    lng?: number;
+    name?: string;
+    name_th?: string | null;
+    address_text?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+}
+
+/**
+ * Mirrors Ingestion-Service's normalizeVenueName (venue.go): lowercase,
+ * collapse whitespace, trim trailing punctuation/space. Kept in sync by hand —
+ * a name edited here must still match the same normalized key that venue
+ * resolution looks up during ingestion.
+ */
+function normalizeVenueName(raw: string): string {
+    const collapsed = raw.trim().toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+    return collapsed.replace(/[\s\p{P}]+$/gu, "");
 }
 
 export class VenuesRepository {
@@ -23,6 +36,9 @@ export class VenuesRepository {
                     const updated = await tx.venue.update({
                         where: { id: item.id },
                         data: {
+                            name: item.name,
+                            name_normalized: item.name !== undefined ? normalizeVenueName(item.name) : undefined,
+                            name_th: item.name_th,
                             address_text: item.address_text,
                             lat: item.lat,
                             lng: item.lng

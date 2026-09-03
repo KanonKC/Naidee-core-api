@@ -81,6 +81,7 @@ model Venue {
   id              BigInt    @id @default(autoincrement())
   name            String
   name_normalized String    @unique
+  name_th         String?
   address_text    String?
   lat             Float?
   lng             Float?

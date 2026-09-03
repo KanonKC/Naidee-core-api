@@ -6,6 +6,7 @@ function serializeVenue(venue: Venue) {
     return {
         id: venue.id.toString(),
         name: venue.name,
+        name_th: venue.name_th,
         address_text: venue.address_text,
         lat: venue.lat,
         lng: venue.lng
@@ -41,7 +42,14 @@ export class VenuesService {
                 throw new BadRequestError(`Invalid venue id: ${idStr}`);
             }
 
-            items.push({ id, address_text: item.address_text, lat: item.lat, lng: item.lng });
+            items.push({
+                id,
+                name: item.name,
+                name_th: item.name_th,
+                address_text: item.address_text,
+                lat: item.lat,
+                lng: item.lng
+            });
         }
 
         const updated = await this.repository.bulkUpdate(items);
