@@ -1,0 +1,49 @@
+info:
+  name: Bulk Update Venues
+  type: http
+  seq: 1
+
+http:
+  method: PATCH
+  url: http://localhost:8083/api/admin/venues
+  headers:
+    - name: x-api-key
+      value: "{{Admin_Api_Key}}"
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "data": [
+          {
+            "id": "1",
+            "address_text": "123 Sukhumvit Rd, Khlong Toei, Bangkok",
+            "lat": 13.7307,
+            "lng": 100.5418
+          },
+          {
+            "id": "2",
+            "address_text": "หอศิลป์กรุงเทพ, Pathum Wan, Bangkok",
+            "lat": 13.7466,
+            "lng": 100.5305
+          },
+          {
+            "id": "3",
+            "lat": 13.7563,
+            "lng": 100.5018
+          }
+        ]
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: Admin_Api_Key
+      value: admin1234admin1234admin1234admin1234admin1234admin1234
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

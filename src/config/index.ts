@@ -5,4 +5,5 @@ export default interface Configurations {
     port: number;
     databaseUrl: string;
     frontendOrigin: string;
+    adminApiKey: string;
 }

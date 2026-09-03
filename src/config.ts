@@ -8,7 +8,8 @@ const config: Configurations = {
     env: makeEnvironment(process.env.ENV || ""),
     port: Number(process.env.PORT) || 8091,
     databaseUrl: process.env.DATABASE_URL || "",
-    frontendOrigin: process.env.FRONTEND_ORIGIN || "http://localhost:3000"
+    frontendOrigin: process.env.FRONTEND_ORIGIN || "http://localhost:3000",
+    adminApiKey: process.env.ADMIN_API_KEY || ""
 }
 
 export default config;
