@@ -4,7 +4,7 @@ import { EventsRepository, EventWithDetail, EventWithVenue } from "@/repositorie
 export interface EventListQuery {
     from?: string;
     to?: string;
-    category?: string;
+    categories?: string[];
 }
 
 function parseDate(value: string | undefined, field: string): Date | undefined {
@@ -33,10 +33,14 @@ function serializeEvent(event: EventWithVenue) {
         title: event.title,
         start_at: event.start_at,
         end_at: event.end_at,
+        start_time_known: event.start_time_known,
+        end_time_known: event.end_time_known,
         price_text: event.price_text,
-        category: event.category,
+        categories: event.categories,
+        tags: event.tags,
         registration_url: event.registration_url,
-        venue: serializeVenue(event.venue)
+        venue: serializeVenue(event.venue),
+        thumbnail_url: event.raw_post?.thumbnail_url ?? event.raw_post?.media_url ?? null
     };
 }
 
@@ -66,7 +70,7 @@ export class EventsService {
             throw new BadRequestError("`from` must be before `to`");
         }
 
-        const events = await this.repository.list({ from, to, category: query.category });
+        const events = await this.repository.list({ from, to, categories: query.categories });
         return events.map(serializeEvent);
     }
 

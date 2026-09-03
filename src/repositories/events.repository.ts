@@ -6,7 +6,7 @@ const PUBLIC_REVIEW_STATUSES = ["approved", "auto_published"];
 export interface ListEventsFilters {
     from?: Date;
     to?: Date;
-    category?: string;
+    categories?: string[];
 }
 
 export class EventsRepository {
@@ -23,13 +23,16 @@ export class EventsRepository {
             if (filters.to) where.start_at.lte = filters.to;
         }
 
-        if (filters.category) {
-            where.category = filters.category;
+        if (filters.categories && filters.categories.length > 0) {
+            where.categories = { hasSome: filters.categories };
         }
 
         return prisma.event.findMany({
             where,
-            include: { venue: true },
+            include: {
+                venue: true,
+                raw_post: { select: { thumbnail_url: true, media_url: true } }
+            },
             orderBy: { start_at: "asc" }
         });
     }

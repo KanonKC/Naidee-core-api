@@ -104,8 +104,15 @@ model Event {
   title            String?
   start_at         DateTime? @db.Timestamptz(6)
   end_at           DateTime? @db.Timestamptz(6)
+  /// true when start_at's time-of-day is known from the source post, not a placeholder midnight.
+  start_time_known Boolean   @default(false)
+  /// true when end_at's time-of-day is known from the source post, not a placeholder midnight.
+  end_time_known   Boolean   @default(false)
   price_text       String?
-  category         String?
+  /// Exactly the 6 known ids (music/art/workshop/market/film/talk); [] when none apply.
+  categories       String[] @default([])
+  /// Free-form keywords, preferably taken from hashtags in the source caption.
+  tags             String[] @default([])
   registration_url String?
   /// false when the model decided the post is not about an event at all.
   is_event         Boolean

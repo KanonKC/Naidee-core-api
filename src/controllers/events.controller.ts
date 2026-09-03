@@ -13,7 +13,10 @@ export class EventsController {
             const events = await service.list({
                 from: typeof query.from === "string" ? query.from : undefined,
                 to: typeof query.to === "string" ? query.to : undefined,
-                category: typeof query.category === "string" ? query.category : undefined
+                categories:
+                    typeof query.categories === "string" && query.categories.length > 0
+                        ? query.categories.split(",").filter(Boolean)
+                        : undefined
             });
             res.json({ data: events });
         } catch (error) {

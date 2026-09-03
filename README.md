@@ -12,7 +12,7 @@ Starts an Express server on `PORT` (default `8091`), CORS-restricted to `FRONTEN
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `category` |
+| GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `categories` (comma-separated, matches any) |
 | GET | `/api/events/:id` | one event's detail, including its raw post's caption/permalink/media |
 
 ## Why schema ownership lives here
