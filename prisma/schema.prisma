@@ -110,6 +110,10 @@ model Event {
   /// true when end_at's time-of-day is known from the source post, not a placeholder midnight.
   end_time_known   Boolean   @default(false)
   price_text       String?
+  /// Rough numeric price range in THB, parsed from price_text. NULL when the post
+  /// gives no usable number; both are 0 for a free event.
+  price_min        Int?
+  price_max        Int?
   /// Exactly the 6 known ids (music/art/workshop/market/film/talk); [] when none apply.
   categories       String[] @default([])
   /// Free-form keywords, preferably taken from hashtags in the source caption.
