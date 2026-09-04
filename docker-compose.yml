@@ -1,7 +1,7 @@
 services:
   app:
     build: .
-    container_name: event-core-service
+    container_name: naidee-core-service
     restart: always
     ports:
       - "${PORT}:8091"
