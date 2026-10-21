@@ -59,22 +59,31 @@ The seed reads `DATABASE_URL` from `.env` and refuses to run without it. If it e
 
 ## Schema
 
-Three tables, all defined in [prisma/schema.prisma](prisma/schema.prisma):
+All defined in [prisma/schema.prisma](prisma/schema.prisma):
 
 | Table | Purpose |
 |---|---|
 | `ig_sources` | the IG accounts being tracked, with sync state and failure counters |
 | `ig_raw_posts` | raw landing data from Business Discovery, not yet normalised into events |
-| `ingestion_runs` | audit log of every cron run |
+| `ingestion_runs` | audit log of every ingestion cron run |
+| `filter_runs` | audit log of every filter cron run |
+| `processing_runs` | audit log of every processing cron run |
+| `venues` | physical locations events happen at |
+| `events` | one structured event extracted from one raw post |
 
 `ig_raw_posts.raw_payload` keeps the untouched JSON node. When the schema grows a field we do not map today, it can be backfilled from there without re-hitting the Instagram API.
 
-### Two indexes are hand-written SQL
+`ig_raw_posts` carries two nullable columns that drive the Ingestion-Service pipeline, and the order matters: `is_event` is Filter's verdict (NULL = not judged yet) and `processed_at` is Processing's stamp (NULL = not extracted yet). Processing only ever looks at `is_event = true AND processed_at IS NULL`, so a post Filter rejected never reaches it. Ingestion resets both when a caption changes.
 
-Prisma cannot express either of these, so the init migration writes them directly and `schema.prisma` declares the plain-index equivalent under the same name. Prisma introspects both as ordinary indexes, so drift detection stays quiet — but if you ever regenerate these migrations, check that the generated SQL still carries the clauses:
+### Indexes on the queue columns
 
-- `idx_ig_sources_active` — `(is_active, last_synced_at NULLS FIRST)`, so never-synced sources sort to the front of the queue
-- `idx_ig_raw_posts_unprocessed` — partial: `WHERE processed_at IS NULL`, so the (next phase) normaliser only ever scans unprocessed rows
+The three columns the pipeline scans on each carry a plain b-tree index:
+
+- `idx_ig_sources_active` — `(is_active, last_synced_at)`, for picking the next sources to sync
+- `idx_ig_raw_posts_unprocessed` — `(processed_at)`, for Processing's pending queue
+- `idx_ig_raw_posts_is_event` — `(is_event)`, for Filter's pending queue
+
+These are plain, not partial. Postgres would serve `IS NULL` scans more cheaply from a partial index, but Prisma cannot express one, and the schema is Prisma's to own — so if these ever become a bottleneck the fix is a hand-written migration plus a note here, not a `schema.prisma` change.
 
 ## Layout
 

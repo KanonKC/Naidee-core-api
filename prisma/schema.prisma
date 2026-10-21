@@ -48,11 +48,15 @@ model IgRawPost {
   processed_at  DateTime? @db.Timestamptz(6)
   /// SHA-256 of the caption. Ingestion resets processed_at when this changes, which queues a reprocess.
   caption_hash  String?
+  /// Filter-Service's verdict. NULL means it still owes this post a pass; false means
+  /// the post is not about an event and Processing skips it entirely.
+  is_event      Boolean?
   source        IgSource  @relation(fields: [source_id], references: [id], onDelete: Cascade)
   event         Event?
 
   @@index([source_id, posted_at(sort: Desc)], map: "idx_ig_raw_posts_source_posted")
   @@index([processed_at], map: "idx_ig_raw_posts_unprocessed")
+  @@index([is_event], map: "idx_ig_raw_posts_is_event")
   @@map("ig_raw_posts")
 }
 
@@ -152,4 +156,24 @@ model ProcessingRun {
   error           String?
 
   @@map("processing_runs")
+}
+
+/// Audit log of every filter cron run — the cheap gate that decides is_event before
+/// Processing spends the full extraction prompt on a post.
+model FilterRun {
+  id              BigInt    @id @default(autoincrement())
+  /// Anthropic batch id (msgbatch_...). NULL until the batch is accepted.
+  batch_id        String?
+  started_at      DateTime  @default(now()) @db.Timestamptz(6)
+  finished_at     DateTime? @db.Timestamptz(6)
+  /// submitted | polling | completed | failed
+  status          String
+  posts_submitted Int       @default(0)
+  posts_succeeded Int       @default(0)
+  posts_failed    Int       @default(0)
+  /// How many of posts_succeeded came back is_event = true.
+  events_found    Int       @default(0)
+  error           String?
+
+  @@map("filter_runs")
 }

@@ -4,10 +4,10 @@ services:
     container_name: naidee-core-service
     restart: always
     ports:
-      - "${PORT}:8091"
+      - "${PORT}:8080"
     environment:
       - ENV=${ENV}
-      - PORT=8091
+      - PORT=8080
       - FRONTEND_ORIGIN=${FRONTEND_ORIGIN}
       - DATABASE_URL=${DATABASE_URL}
       - ADMIN_API_KEY=${ADMIN_API_KEY}
