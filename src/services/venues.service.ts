@@ -9,7 +9,8 @@ function serializeVenue(venue: Venue) {
         name_th: venue.name_th,
         address_text: venue.address_text,
         lat: venue.lat,
-        lng: venue.lng
+        lng: venue.lng,
+        marker_icon: venue.marker_icon
     };
 }
 
@@ -48,7 +49,8 @@ export class VenuesService {
                 name_th: item.name_th,
                 address_text: item.address_text,
                 lat: item.lat,
-                lng: item.lng
+                lng: item.lng,
+                marker_icon: item.marker_icon
             });
         }
 

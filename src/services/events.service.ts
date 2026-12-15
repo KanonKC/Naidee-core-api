@@ -23,7 +23,8 @@ function serializeVenue(venue: EventWithVenue["venue"]) {
         name: venue.name_th ?? venue.name,
         address_text: venue.address_text,
         lat: venue.lat,
-        lng: venue.lng
+        lng: venue.lng,
+        marker_icon: venue.marker_icon
     };
 }
 
