@@ -9,6 +9,7 @@ export interface VenueBulkUpdateItem {
     address_text?: string | null;
     lat?: number | null;
     lng?: number | null;
+    marker_icon?: string | null;
 }
 
 /**
@@ -41,7 +42,8 @@ export class VenuesRepository {
                             name_th: item.name_th,
                             address_text: item.address_text,
                             lat: item.lat,
-                            lng: item.lng
+                            lng: item.lng,
+                            marker_icon: item.marker_icon
                         }
                     });
                     results.push(updated);

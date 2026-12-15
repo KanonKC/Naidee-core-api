@@ -91,6 +91,10 @@ model Venue {
   lng             Float?
   /// NULL when geocoding found nothing — the venue still exists, it just has no pin on the map.
   geocoded_at     DateTime? @db.Timestamptz(6)
+  /// Filename of a sticker image shown on the map instead of the default pin,
+  /// e.g. "river-city.png". Filename only (no URL) so the asset host can change
+  /// without a data migration. NULL = default pin.
+  marker_icon     String?
   created_at      DateTime  @default(now()) @db.Timestamptz(6)
   events          Event[]
 
