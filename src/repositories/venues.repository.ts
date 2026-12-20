@@ -33,6 +33,12 @@ export class VenuesRepository {
         return prisma.$transaction(async (tx) => {
             const results = [];
             for (const item of items) {
+                // New coordinates make the stored station matches stale. Dropping them and
+                // clearing transit_tagged_at queues the venue for Ingestion's next tagging pass.
+                const moved = item.lat !== undefined || item.lng !== undefined;
+                if (moved) {
+                    await tx.venueTransit.deleteMany({ where: { venue_id: item.id } });
+                }
                 try {
                     const updated = await tx.venue.update({
                         where: { id: item.id },
@@ -43,7 +49,8 @@ export class VenuesRepository {
                             address_text: item.address_text,
                             lat: item.lat,
                             lng: item.lng,
-                            marker_icon: item.marker_icon
+                            marker_icon: item.marker_icon,
+                            transit_tagged_at: moved ? null : undefined
                         }
                     });
                     results.push(updated);
