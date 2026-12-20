@@ -11,7 +11,8 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:status": "prisma migrate status",
     "prisma:studio": "prisma studio",
-    "prisma:seed": "ts-node --require tsconfig-paths/register prisma/seed.ts"
+    "prisma:seed": "ts-node --require tsconfig-paths/register prisma/seed.ts",
+    "test": "node --require ts-node/register/transpile-only --require tsconfig-paths/register --test src/__tests__/*.test.ts"
   },
   "author": "",
   "license": "ISC",
@@ -19,7 +20,7 @@
     "node": "20.x"
   },
   "keywords": [],
-  "description": "Core service for the Event platform — owns the database schema and migrations",
+  "description": "Core service for the Event platform \u2014 owns the database schema and migrations",
   "dependencies": {
     "@prisma/adapter-pg": "7.2.0",
     "@prisma/client": "7.2.0",

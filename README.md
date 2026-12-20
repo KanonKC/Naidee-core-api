@@ -15,6 +15,29 @@ Starts an Express server on `PORT` (default `8091`), CORS-restricted to `FRONTEN
 | GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `categories` (comma-separated, matches any) |
 | GET | `/api/events/:id` | one event's detail, including its raw post's caption/permalink/media |
 
+### Admin API
+
+Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server calls them: it holds the key and forwards the signed-in admin's email as `x-admin-actor`, which is recorded on runs and config changes.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/admin/pipeline/:step/run` | start `ingestion`, `filter`, `processing`, or `all` (ingest then filter then process). Body `{ "limit"?: number }`. `202` with `run_id`, `409` with the run already in progress |
+| GET | `/api/admin/pipeline/summary` | latest and open run per step, backlog counts, next cron times |
+| GET | `/api/admin/runs` | run history across the three steps, newest first. Query: `step`, `status`, `trigger` (`cron`/`manual`), `before` (ISO time, for paging), `limit` |
+| GET | `/api/admin/runs/:step/:id` | one run with its log lines and model call counts |
+| GET | `/api/admin/runs/:step/:id/llm-calls` | the run's model calls with request, raw response and parsed result. Query: `result`, `after` (id), `limit` |
+| GET | `/api/admin/posts/:id` | a raw post with its IG payload, event and every model call made for it |
+| GET | `/api/admin/prompts/:hash` | a system prompt version |
+| GET | `/api/admin/configs` | editable settings with their source (`admin`/`env`/`default`/`unset`); secrets masked |
+| PUT | `/api/admin/configs/:key` | set an override, body `{ "value": string }`. Applied at once through Ingestion-Service; a value it rejects is rolled back with `422` |
+| DELETE | `/api/admin/configs/:key` | remove the override so the env value applies |
+| POST | `/api/admin/configs/:key/test` | check a candidate value (IG token against Graph API, Anthropic key against `/v1/models`, webhook by sending a test message) without saving |
+| GET | `/api/admin/configs/audit` | who changed which key, when (never the value) |
+
+Admin settings live in `app_configs` and are read by Ingestion-Service ahead of its env vars. Secrets are AES-256-GCM encrypted with `CONFIG_ENCRYPTION_KEY`, which both services must share. The editable keys are listed in `src/admin/config-keys.ts` and must match Ingestion-Service's `internal/config/overrides.go`.
+
+Admin env vars: `INGESTION_BASE_URL` (internal URL of Ingestion-Service), `INGESTION_ADMIN_API_KEY` (its `ADMIN_API_KEY`), `CONFIG_ENCRYPTION_KEY` (`openssl rand -base64 32`).
+
 ## Why schema ownership lives here
 
 [Ingestion-Service](../Ingestion-Service) (Go) reads and writes these tables but never migrates them. One service owning DDL keeps migration history in a single place and lets the ingestion database user hold write rights without DDL rights.

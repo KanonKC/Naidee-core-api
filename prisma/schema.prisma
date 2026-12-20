@@ -30,9 +30,9 @@ model IgSource {
 
 /// Raw landing data from the IG Business Discovery API. Not yet normalised into events.
 model IgRawPost {
-  id            BigInt    @id @default(autoincrement())
+  id            BigInt       @id @default(autoincrement())
   source_id     BigInt
-  ig_media_id   String    @unique
+  ig_media_id   String       @unique
   permalink     String
   caption       String?
   /// IMAGE | VIDEO | CAROUSEL_ALBUM
@@ -40,19 +40,20 @@ model IgRawPost {
   /// Signed CDN URL — expires after a few days, do not serve directly.
   media_url     String?
   thumbnail_url String?
-  posted_at     DateTime  @db.Timestamptz(6)
-  raw_payload   Json      @db.JsonB
-  first_seen_at DateTime  @default(now()) @db.Timestamptz(6)
-  last_seen_at  DateTime  @default(now()) @db.Timestamptz(6)
+  posted_at     DateTime     @db.Timestamptz(6)
+  raw_payload   Json         @db.JsonB
+  first_seen_at DateTime     @default(now()) @db.Timestamptz(6)
+  last_seen_at  DateTime     @default(now()) @db.Timestamptz(6)
   /// Marks the post as normalised into an event. NULL means Processing-Service still owes it a pass.
-  processed_at  DateTime? @db.Timestamptz(6)
+  processed_at  DateTime?    @db.Timestamptz(6)
   /// SHA-256 of the caption. Ingestion resets processed_at when this changes, which queues a reprocess.
   caption_hash  String?
   /// Filter-Service's verdict. NULL means it still owes this post a pass; false means
   /// the post is not about an event and Processing skips it entirely.
   is_event      Boolean?
-  source        IgSource  @relation(fields: [source_id], references: [id], onDelete: Cascade)
+  source        IgSource     @relation(fields: [source_id], references: [id], onDelete: Cascade)
   event         Event?
+  llm_calls     LlmCallLog[]
 
   @@index([source_id, posted_at(sort: Desc)], map: "idx_ig_raw_posts_source_posted")
   @@index([processed_at], map: "idx_ig_raw_posts_unprocessed")
@@ -75,7 +76,12 @@ model IngestionRun {
   posts_new      Int       @default(0)
   posts_updated  Int       @default(0)
   error          String?
+  /// cron | manual
+  trigger        String    @default("cron")
+  /// Admin email for manual runs (forwarded by core-api as x-admin-actor).
+  triggered_by   String?
 
+  @@index([started_at], map: "idx_ingestion_runs_started_at")
   @@map("ingestion_runs")
 }
 
@@ -123,9 +129,9 @@ model Event {
   price_min        Int?
   price_max        Int?
   /// Exactly the 6 known ids (music/art/workshop/market/film/talk); [] when none apply.
-  categories       String[] @default([])
+  categories       String[]  @default([])
   /// Free-form keywords, preferably taken from hashtags in the source caption.
-  tags             String[] @default([])
+  tags             String[]  @default([])
   registration_url String?
   /// false when the model decided the post is not about an event at all.
   is_event         Boolean
@@ -158,7 +164,12 @@ model ProcessingRun {
   posts_failed    Int       @default(0)
   events_geocoded Int       @default(0)
   error           String?
+  /// cron | manual
+  trigger         String    @default("cron")
+  /// Admin email for manual runs (forwarded by core-api as x-admin-actor).
+  triggered_by    String?
 
+  @@index([started_at], map: "idx_processing_runs_started_at")
   @@map("processing_runs")
 }
 
@@ -178,6 +189,110 @@ model FilterRun {
   /// How many of posts_succeeded came back is_event = true.
   events_found    Int       @default(0)
   error           String?
+  /// cron | manual
+  trigger         String    @default("cron")
+  /// Admin email for manual runs (forwarded by core-api as x-admin-actor).
+  triggered_by    String?
 
+  @@index([started_at], map: "idx_filter_runs_started_at")
   @@map("filter_runs")
+}
+
+/// Every log line (info and above) of an ingestion, filter or processing run,
+/// written by Ingestion-Service for the admin run timeline. run_id points into
+/// the run table named by step; no FK because it spans three tables.
+model PipelineRunLog {
+  id      BigInt   @id @default(autoincrement())
+  /// ingestion | filter | processing
+  step    String
+  run_id  BigInt
+  at      DateTime @default(now()) @db.Timestamptz(6)
+  /// info | warn | error
+  level   String
+  context String?
+  message String
+  data    Json?    @db.JsonB
+  error   String?
+
+  @@index([step, run_id, at], map: "idx_pipeline_run_logs_run")
+  @@map("pipeline_run_logs")
+}
+
+/// One model request per post: what was sent, the raw answer, and what the
+/// pipeline made of it. Written by Ingestion-Service; pruned after
+/// LLM_LOG_RETENTION_DAYS there.
+model LlmCallLog {
+  id            BigInt    @id @default(autoincrement())
+  /// filter | processing
+  step          String
+  run_id        BigInt
+  raw_post_id   BigInt
+  /// claude | jev
+  provider      String
+  model         String
+  batch_id      String?
+  custom_id     String?
+  prompt_hash   String?
+  /// The request as sent: model, max_tokens, user_message.
+  request       Json?     @db.JsonB
+  /// The result line exactly as the provider returned it.
+  response_raw  Json?     @db.JsonB
+  /// The model's text answer, extracted from response_raw.
+  response_text String?
+  /// The result after the pipeline parsed and normalised it.
+  parsed        Json?     @db.JsonB
+  /// succeeded | errored | canceled | expired | parse_failed | missing
+  result        String
+  error         String?
+  input_tokens  Int?
+  output_tokens Int?
+  latency_ms    Int?
+  created_at    DateTime  @default(now()) @db.Timestamptz(6)
+  raw_post      IgRawPost @relation(fields: [raw_post_id], references: [id], onDelete: Cascade)
+
+  @@index([step, run_id], map: "idx_llm_call_logs_run")
+  @@index([raw_post_id], map: "idx_llm_call_logs_raw_post")
+  @@index([created_at], map: "idx_llm_call_logs_created_at")
+  @@map("llm_call_logs")
+}
+
+/// Each system prompt version once, keyed by a hash of its body.
+model LlmPrompt {
+  hash       String   @id
+  /// filter | processing
+  step       String
+  body       String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("llm_prompts")
+}
+
+/// Admin-edited settings. Read by Ingestion-Service ahead of its env vars
+/// (admin > env > default). Written only by core-api's admin routes.
+model AppConfig {
+  key             String   @id
+  /// Plain value, for non-secret keys.
+  value           String?
+  /// "v1:" + base64(nonce|ciphertext|tag), AES-256-GCM with CONFIG_ENCRYPTION_KEY.
+  value_encrypted String?
+  is_secret       Boolean  @default(false)
+  updated_at      DateTime @default(now()) @db.Timestamptz(6)
+  updated_by      String?
+
+  @@map("app_configs")
+}
+
+/// Who changed which admin setting, when. Never stores the value itself.
+model AppConfigAudit {
+  id                BigInt   @id @default(autoincrement())
+  key               String
+  /// set | reset
+  action            String
+  actor             String?
+  /// Last 8 hex chars of SHA-256 of the new value; tells two values apart without revealing either.
+  value_fingerprint String?
+  at                DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([at], map: "idx_app_config_audit_at")
+  @@map("app_config_audit")
 }

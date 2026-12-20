@@ -6,4 +6,10 @@ export default interface Configurations {
     databaseUrl: string;
     frontendOrigin: string;
     adminApiKey: string;
+    /** Ingestion-Service base URL on the internal network, e.g. http://ingestion:8082 */
+    ingestionBaseUrl: string;
+    /** Ingestion-Service's own ADMIN_API_KEY. */
+    ingestionAdminApiKey: string;
+    /** base64 of 32 bytes. Encrypts secrets in app_configs; must equal Ingestion-Service's. */
+    configEncryptionKey: string;
 }

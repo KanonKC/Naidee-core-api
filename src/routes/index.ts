@@ -2,6 +2,7 @@ import { Router } from "express";
 import { EventsController } from "@/controllers/events.controller";
 import { VenuesController } from "@/controllers/venues.controller";
 import { authenticateAdmin } from "@/middleware/authenticate-admin";
+import { AdminController } from "@/controllers/admin.controller";
 
 const router = Router();
 const eventsController = new EventsController();
@@ -11,5 +12,20 @@ router.get("/events", (req, res, next) => eventsController.list(req, res, next))
 router.get("/events/:id", (req, res, next) => eventsController.getById(req, res, next));
 
 router.patch("/admin/venues", authenticateAdmin, (req, res, next) => venuesController.bulkUpdate(req, res, next));
+
+// Admin dashboard. Called only by the website's server (it holds ADMIN_API_KEY
+// and forwards the signed-in admin's email in x-admin-actor).
+router.post("/admin/pipeline/:step/run", authenticateAdmin, AdminController.trigger);
+router.get("/admin/pipeline/summary", authenticateAdmin, AdminController.summary);
+router.get("/admin/runs", authenticateAdmin, AdminController.listRuns);
+router.get("/admin/runs/:step/:id", authenticateAdmin, AdminController.getRun);
+router.get("/admin/runs/:step/:id/llm-calls", authenticateAdmin, AdminController.listCalls);
+router.get("/admin/posts/:id", authenticateAdmin, AdminController.getPost);
+router.get("/admin/prompts/:hash", authenticateAdmin, AdminController.getPrompt);
+router.get("/admin/configs", authenticateAdmin, AdminController.listConfigs);
+router.get("/admin/configs/audit", authenticateAdmin, AdminController.configAudit);
+router.put("/admin/configs/:key", authenticateAdmin, AdminController.setConfig);
+router.delete("/admin/configs/:key", authenticateAdmin, AdminController.resetConfig);
+router.post("/admin/configs/:key/test", authenticateAdmin, AdminController.testConfig);
 
 export default router;

@@ -9,7 +9,10 @@ const config: Configurations = {
     port: Number(process.env.PORT) || 8091,
     databaseUrl: process.env.DATABASE_URL || "",
     frontendOrigin: process.env.FRONTEND_ORIGIN || "http://localhost:3000",
-    adminApiKey: process.env.ADMIN_API_KEY || ""
+    adminApiKey: process.env.ADMIN_API_KEY || "",
+    ingestionBaseUrl: (process.env.INGESTION_BASE_URL || "http://localhost:8082").replace(/\/+$/, ""),
+    ingestionAdminApiKey: process.env.INGESTION_ADMIN_API_KEY || "",
+    configEncryptionKey: process.env.CONFIG_ENCRYPTION_KEY || ""
 }
 
 export default config;
