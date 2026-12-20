@@ -1,5 +1,6 @@
 import { prisma } from "@/libs/prisma";
 import { Prisma } from "../../generated/prisma/client";
+import config from "@/config";
 
 const PUBLIC_REVIEW_STATUSES = ["approved", "auto_published"];
 
@@ -7,7 +8,20 @@ export interface ListEventsFilters {
     from?: Date;
     to?: Date;
     categories?: string[];
+    /** Only events whose venue has a rail station within NEAR_TRANSIT_WALK_MIN. */
+    nearTransit?: boolean;
 }
+
+/** The venue's single closest station, for "เดิน 6 นาทีจาก BTS สยาม" on cards. */
+const venueInclude = {
+    include: {
+        transit: {
+            orderBy: [{ walk_min: "asc" }, { distance_m: "asc" }],
+            take: 1,
+            include: { station: true }
+        }
+    }
+} satisfies Prisma.VenueDefaultArgs;
 
 export class EventsRepository {
     list(filters: ListEventsFilters) {
@@ -27,10 +41,14 @@ export class EventsRepository {
             where.categories = { hasSome: filters.categories };
         }
 
+        if (filters.nearTransit) {
+            where.venue = { transit: { some: { walk_min: { lte: config.nearTransitWalkMin } } } };
+        }
+
         return prisma.event.findMany({
             where,
             include: {
-                venue: true,
+                venue: venueInclude,
                 raw_post: { select: { thumbnail_url: true, media_url: true } }
             },
             orderBy: { start_at: "asc" }
@@ -45,7 +63,7 @@ export class EventsRepository {
                 review_status: { in: PUBLIC_REVIEW_STATUSES }
             },
             include: {
-                venue: true,
+                venue: venueInclude,
                 raw_post: { include: { source: true } }
             }
         });

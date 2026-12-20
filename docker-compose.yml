@@ -11,6 +11,7 @@ services:
       - FRONTEND_ORIGIN=${FRONTEND_ORIGIN}
       - DATABASE_URL=${DATABASE_URL}
       - ADMIN_API_KEY=${ADMIN_API_KEY}
+      - NEAR_TRANSIT_WALK_MIN=${NEAR_TRANSIT_WALK_MIN:-10}
     networks:
       - naidee-network
   tunnel:

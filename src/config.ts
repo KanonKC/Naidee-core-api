@@ -9,7 +9,8 @@ const config: Configurations = {
     port: Number(process.env.PORT) || 8091,
     databaseUrl: process.env.DATABASE_URL || "",
     frontendOrigin: process.env.FRONTEND_ORIGIN || "http://localhost:3000",
-    adminApiKey: process.env.ADMIN_API_KEY || ""
+    adminApiKey: process.env.ADMIN_API_KEY || "",
+    nearTransitWalkMin: Number(process.env.NEAR_TRANSIT_WALK_MIN) || 10
 }
 
 export default config;

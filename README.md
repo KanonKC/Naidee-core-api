@@ -12,7 +12,7 @@ Starts an Express server on `PORT` (default `8091`), CORS-restricted to `FRONTEN
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `categories` (comma-separated, matches any) |
+| GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `categories` (comma-separated, matches any), `near_transit=true` (venue has a rail station within `NEAR_TRANSIT_WALK_MIN` walking minutes, default 10). Each venue carries `nearest_station: { name, name_th, line, walk_min } \| null` and `near_transit: boolean` |
 | GET | `/api/events/:id` | one event's detail, including its raw post's caption/permalink/media |
 
 ## Why schema ownership lives here
@@ -70,6 +70,8 @@ All defined in [prisma/schema.prisma](prisma/schema.prisma):
 | `processing_runs` | audit log of every processing cron run |
 | `venues` | physical locations events happen at |
 | `events` | one structured event extracted from one raw post |
+| `transit_stations` | Bangkok rail stations (BTS, MRT, ARL, SRT Red, monorails), one row per station per line. Written by Ingestion from OpenStreetMap |
+| `venue_transit` | the 1 to 3 nearest stations to each venue with walking minutes. Written by Ingestion; `venues.transit_tagged_at IS NULL` queues a venue for (re)tagging, and `PATCH /admin/venues` clears it when lat/lng change |
 
 `ig_raw_posts.raw_payload` keeps the untouched JSON node. When the schema grows a field we do not map today, it can be backfilled from there without re-hitting the Instagram API.
 
