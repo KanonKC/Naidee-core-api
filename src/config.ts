@@ -12,7 +12,8 @@ const config: Configurations = {
     adminApiKey: process.env.ADMIN_API_KEY || "",
     ingestionBaseUrl: (process.env.INGESTION_BASE_URL || "http://localhost:8082").replace(/\/+$/, ""),
     ingestionAdminApiKey: process.env.INGESTION_ADMIN_API_KEY || "",
-    configEncryptionKey: process.env.CONFIG_ENCRYPTION_KEY || ""
+    configEncryptionKey: process.env.CONFIG_ENCRYPTION_KEY || "",
+    nearTransitWalkMin: Number(process.env.NEAR_TRANSIT_WALK_MIN) || 10
 }
 
 export default config;

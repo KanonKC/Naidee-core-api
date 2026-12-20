@@ -1,10 +1,12 @@
 import { BadRequestError, NotFoundError } from "@/errors";
+import config from "@/config";
 import { EventsRepository, EventWithDetail, EventWithVenue } from "@/repositories/events.repository";
 
 export interface EventListQuery {
     from?: string;
     to?: string;
     categories?: string[];
+    nearTransit?: boolean;
 }
 
 function parseDate(value: string | undefined, field: string): Date | undefined {
@@ -16,15 +18,30 @@ function parseDate(value: string | undefined, field: string): Date | undefined {
     return date;
 }
 
+function serializeNearestStation(venue: NonNullable<EventWithVenue["venue"]>) {
+    const nearest = venue.transit[0];
+    if (!nearest) return null;
+    return {
+        name: nearest.station.name,
+        name_th: nearest.station.name_th,
+        line: nearest.station.line,
+        walk_min: nearest.walk_min
+    };
+}
+
 function serializeVenue(venue: EventWithVenue["venue"]) {
     if (!venue) return null;
+    const nearestStation = serializeNearestStation(venue);
     return {
         id: venue.id.toString(),
         name: venue.name_th ?? venue.name,
         address_text: venue.address_text,
         lat: venue.lat,
         lng: venue.lng,
-        marker_icon: venue.marker_icon
+        marker_icon: venue.marker_icon,
+        /** Closest station within walking range (stored up to ~30 min), or null. */
+        nearest_station: nearestStation,
+        near_transit: nearestStation !== null && nearestStation.walk_min <= config.nearTransitWalkMin
     };
 }
 
@@ -71,7 +88,12 @@ export class EventsService {
             throw new BadRequestError("`from` must be before `to`");
         }
 
-        const events = await this.repository.list({ from, to, categories: query.categories });
+        const events = await this.repository.list({
+            from,
+            to,
+            categories: query.categories,
+            nearTransit: query.nearTransit
+        });
         return events.map(serializeEvent);
     }
 

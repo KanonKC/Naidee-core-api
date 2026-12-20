@@ -88,21 +88,25 @@ model IngestionRun {
 /// Physical location an event happens at. Phase 2 matches on name_normalized only —
 /// fuzzy matching is a later phase, so "BACC" and "หอศิลป์กรุงเทพ" are two rows for now.
 model Venue {
-  id              BigInt    @id @default(autoincrement())
-  name            String
-  name_normalized String    @unique
-  name_th         String?
-  address_text    String?
-  lat             Float?
-  lng             Float?
+  id                BigInt         @id @default(autoincrement())
+  name              String
+  name_normalized   String         @unique
+  name_th           String?
+  address_text      String?
+  lat               Float?
+  lng               Float?
   /// NULL when geocoding found nothing — the venue still exists, it just has no pin on the map.
-  geocoded_at     DateTime? @db.Timestamptz(6)
+  geocoded_at       DateTime?      @db.Timestamptz(6)
   /// Filename of a sticker image shown on the map instead of the default pin,
   /// e.g. "river-city.png". Filename only (no URL) so the asset host can change
   /// without a data migration. NULL = default pin.
-  marker_icon     String?
-  created_at      DateTime  @default(now()) @db.Timestamptz(6)
-  events          Event[]
+  marker_icon       String?
+  /// When Ingestion last matched this venue to nearby rail stations (venue_transit).
+  /// NULL = still owed a pass: a new venue, moved coordinates, or a station refresh.
+  transit_tagged_at DateTime?      @db.Timestamptz(6)
+  created_at        DateTime       @default(now()) @db.Timestamptz(6)
+  events            Event[]
+  transit           VenueTransit[]
 
   @@map("venues")
 }
@@ -295,4 +299,41 @@ model AppConfigAudit {
 
   @@index([at], map: "idx_app_config_audit_at")
   @@map("app_config_audit")
+}
+
+/// One Bangkok rail station on one line (BTS, MRT, Airport Rail Link, SRT Red, monorails).
+/// An interchange such as Siam or Asok is one row per line. Written by Ingestion from
+/// OpenStreetMap (Overpass); Core only reads it.
+model TransitStation {
+  id           BigInt         @id @default(autoincrement())
+  /// OSM node id of the station (or of its stop position when the line has no station node).
+  osm_id       BigInt
+  name         String
+  name_th      String?
+  /// Human line name, e.g. "BTS Sukhumvit Line", "MRT Blue Line".
+  line         String
+  lat          Float
+  lng          Float
+  refreshed_at DateTime       @default(now()) @db.Timestamptz(6)
+  venues       VenueTransit[]
+
+  @@unique([osm_id, line], map: "uq_transit_stations_osm_line")
+  @@map("transit_stations")
+}
+
+/// The 1 to 3 nearest stations to a venue within walking range, with the walk time.
+/// "Near BTS/MRT" is any row with walk_min <= NEAR_TRANSIT_WALK_MIN (10 by default).
+model VenueTransit {
+  venue_id   BigInt
+  station_id BigInt
+  /// Walking minutes, rounded up. From OSRM's foot profile when configured,
+  /// otherwise straight-line distance x 1.3 / 80 m per minute.
+  walk_min   Int
+  distance_m Int
+  venue      Venue          @relation(fields: [venue_id], references: [id], onDelete: Cascade)
+  station    TransitStation @relation(fields: [station_id], references: [id], onDelete: Cascade)
+
+  @@id([venue_id, station_id])
+  @@index([venue_id, walk_min], map: "idx_venue_transit_venue_walk")
+  @@map("venue_transit")
 }

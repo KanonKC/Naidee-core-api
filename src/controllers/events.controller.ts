@@ -16,7 +16,8 @@ export class EventsController {
                 categories:
                     typeof query.categories === "string" && query.categories.length > 0
                         ? query.categories.split(",").filter(Boolean)
-                        : undefined
+                        : undefined,
+                nearTransit: query.near_transit === "true" || query.near_transit === "1"
             });
             res.json({ data: events });
         } catch (error) {
