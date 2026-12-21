@@ -23,6 +23,9 @@ services:
     command: tunnel run --token ${CLOUDFLARE_TUNNEL_TOKEN}
     networks:
       - naidee-network
+# Shared with Ingestion-Service (and OSRM) so core-api reaches it at
+# http://naidee-ingestion-service:8082. Created by the Jenkinsfile if missing.
 networks:
   naidee-network:
-    driver: bridge
+    name: ${DOCKER_NETWORK:-naidee-network}
+    external: true

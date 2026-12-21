@@ -15,6 +15,16 @@ pipeline {
                 sh 'cp $ENV_FILE .env'
             }
         }
+        stage("Ensure Network") {
+            steps {
+                echo "🌐 Making sure the shared docker network exists..."
+                sh '''
+                NETWORK=$(grep -E '^DOCKER_NETWORK=' .env | cut -d= -f2- | tr -d '"')
+                NETWORK=${NETWORK:-naidee-network}
+                docker network inspect "$NETWORK" >/dev/null 2>&1 || docker network create "$NETWORK"
+                '''
+            }
+        }
         stage("Run Container") {
             steps {
                 script {
