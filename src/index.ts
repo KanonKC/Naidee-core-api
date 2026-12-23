@@ -6,6 +6,7 @@ import { prisma } from "@/libs/prisma";
 import TLogger, { Layer } from "@/logging/logger";
 import routes from "@/routes";
 import { errorHandler } from "@/middleware/error-handler";
+import { isValidEncryptionKey } from "@/libs/secret-box";
 
 const logger = new TLogger(Layer.OTHER);
 
@@ -27,6 +28,14 @@ async function main() {
         logger.info({ message: "Database reachable", data: { env: config.env } });
     } catch (error) {
         logger.error({ message: "Database unreachable", error: error as Error });
+        process.exit(1);
+    }
+
+    if (!config.ingestionAdminApiKey) {
+        logger.warn({ message: "INGESTION_ADMIN_API_KEY is not set: admin run triggers and config reloads will fail" });
+    }
+    if (config.configEncryptionKey && !isValidEncryptionKey(config.configEncryptionKey)) {
+        logger.error({ message: "CONFIG_ENCRYPTION_KEY must be base64 of 32 bytes" });
         process.exit(1);
     }
 

@@ -52,4 +52,16 @@ class BadGatewayError extends TError {
     }
 }
 
-export { TError, ForbiddenError, NotFoundError, BadRequestError, InternalServerError, UnauthorizedError, BadGatewayError }
+class ConflictError extends TError {
+    constructor(message?: string) {
+        super({ message: message ?? "Conflict", status: 409 })
+    }
+}
+
+class UnprocessableEntityError extends TError {
+    constructor(message?: string) {
+        super({ message: message ?? "Unprocessable Entity", status: 422 })
+    }
+}
+
+export { ConflictError, UnprocessableEntityError, TError, ForbiddenError, NotFoundError, BadRequestError, InternalServerError, UnauthorizedError, BadGatewayError }

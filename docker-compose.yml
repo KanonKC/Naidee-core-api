@@ -11,6 +11,9 @@ services:
       - FRONTEND_ORIGIN=${FRONTEND_ORIGIN}
       - DATABASE_URL=${DATABASE_URL}
       - ADMIN_API_KEY=${ADMIN_API_KEY}
+      - INGESTION_BASE_URL=${INGESTION_BASE_URL}
+      - INGESTION_ADMIN_API_KEY=${INGESTION_ADMIN_API_KEY}
+      - CONFIG_ENCRYPTION_KEY=${CONFIG_ENCRYPTION_KEY}
       - NEAR_TRANSIT_WALK_MIN=${NEAR_TRANSIT_WALK_MIN:-10}
     networks:
       - naidee-network
@@ -20,6 +23,9 @@ services:
     command: tunnel run --token ${CLOUDFLARE_TUNNEL_TOKEN}
     networks:
       - naidee-network
+# Shared with Ingestion-Service (and OSRM) so core-api reaches it at
+# http://naidee-ingestion-service:8082. Created by the Jenkinsfile if missing.
 networks:
   naidee-network:
-    driver: bridge
+    name: ${DOCKER_NETWORK:-naidee-network}
+    external: true
