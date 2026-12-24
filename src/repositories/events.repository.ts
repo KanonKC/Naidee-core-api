@@ -1,6 +1,6 @@
 import { prisma } from "@/libs/prisma";
 import { Prisma } from "../../generated/prisma/client";
-import config from "@/config";
+import { liveConfig } from "@/libs/live-config";
 
 const PUBLIC_REVIEW_STATUSES = ["approved", "auto_published"];
 
@@ -42,7 +42,7 @@ export class EventsRepository {
         }
 
         if (filters.nearTransit) {
-            where.venue = { transit: { some: { walk_min: { lte: config.nearTransitWalkMin } } } };
+            where.venue = { transit: { some: { walk_min: { lte: liveConfig.nearTransitWalkMin } } } };
         }
 
         return prisma.event.findMany({

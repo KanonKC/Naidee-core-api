@@ -1,5 +1,5 @@
 import { BadRequestError, NotFoundError } from "@/errors";
-import config from "@/config";
+import { liveConfig } from "@/libs/live-config";
 import { EventsRepository, EventWithDetail, EventWithVenue } from "@/repositories/events.repository";
 
 export interface EventListQuery {
@@ -41,7 +41,7 @@ function serializeVenue(venue: EventWithVenue["venue"]) {
         marker_icon: venue.marker_icon,
         /** Closest station within walking range (stored up to ~30 min), or null. */
         nearest_station: nearestStation,
-        near_transit: nearestStation !== null && nearestStation.walk_min <= config.nearTransitWalkMin
+        near_transit: nearestStation !== null && nearestStation.walk_min <= liveConfig.nearTransitWalkMin
     };
 }
 

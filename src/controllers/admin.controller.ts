@@ -56,6 +56,10 @@ export const AdminController = {
     testConfig: wrap(async (req, res) => {
         res.json(await configs.test(String(req.params.key), req.body));
     }),
+    revealConfig: wrap(async (req, res) => {
+        res.set("Cache-Control", "no-store");
+        res.json(await configs.reveal(String(req.params.key), req.body, actor(req)));
+    }),
     configAudit: wrap(async (_req, res) => {
         res.json({ data: await configs.audit() });
     })

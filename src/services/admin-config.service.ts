@@ -3,7 +3,8 @@ import config from "@/config";
 import { BadRequestError, InternalServerError, NotFoundError, UnprocessableEntityError } from "@/errors";
 import { callIngestion } from "@/libs/ingestion-client";
 import { decryptValue, encryptValue, fingerprint, isValidEncryptionKey, mask } from "@/libs/secret-box";
-import { CONFIG_KEYS, ConfigKey, findConfigKey } from "@/admin/config-keys";
+import { CONFIG_GROUPS, CONFIG_KEYS, ConfigKey, findConfigKey } from "@/admin/config-keys";
+import { envDefault, refreshLiveConfig } from "@/libs/live-config";
 import { AppConfigRepository, StoredConfig } from "@/repositories/app-config.repository";
 import TLogger, { Layer } from "@/logging/logger";
 
@@ -22,6 +23,7 @@ interface IngestionConfigStatus {
     problems: string[];
 }
 
+const revealSchema = z.object({ source: z.enum(["admin", "default"]) }).strict();
 const setSchema = z.object({ value: z.string().max(4096) }).strict();
 
 export type ApplyState = "applied" | "pending";
@@ -32,7 +34,11 @@ export class AdminConfigService {
     /**
      * Every editable key with where its value comes from. "admin" rows come from
      * our own table; env/default come from Ingestion-Service, the only process
-     * that can see its environment. Secrets are masked on both sides.
+     * that can see its environment (core-api answers for its own keys). Secrets
+     * are masked on both sides.
+     *
+     * The env value, or the code default when env has none, is the key's
+     * default: what applies without an admin value.
      */
     async list() {
         const [rows, status] = await Promise.all([this.repository.all(), this.ingestionStatus()]);
@@ -40,22 +46,36 @@ export class AdminConfigService {
         const remote = new Map((status.ok ? status.body.keys : []).map((key) => [key.key, key]));
 
         return {
+            groups: CONFIG_GROUPS,
             keys: CONFIG_KEYS.map((entry) => {
                 const row = byKey.get(entry.key);
-                const live = remote.get(entry.key);
+                const own = entry.owner === "core-api";
+                const live = own ? envDefault(entry.key) : remote.get(entry.key);
+                // Saved here but not (yet) what the service runs with: a reload
+                // failed, or the row was rejected (see problems).
+                const pending = Boolean(row) && !own && status.ok && remote.get(entry.key)?.source !== "admin";
                 const adminValue = row ? this.displayValue(entry, row) : null;
                 return {
                     key: entry.key,
                     group: entry.group,
                     label: entry.label,
+                    description: entry.description,
+                    note: entry.note ?? null,
+                    used_in: entry.used_in,
+                    type: entry.type,
+                    options: entry.options ?? null,
+                    unit: entry.unit ?? null,
+                    apply: entry.apply,
+                    allow_empty: entry.allow_empty,
                     secret: entry.secret,
+                    // false when the running Ingestion-Service is older than this
+                    // catalog and would ignore the key.
+                    supported: own || !status.ok || remote.has(entry.key),
                     source: row ? "admin" : live?.env_source ?? null,
                     value: row ? adminValue : live?.env_value ?? null,
                     env_source: live?.env_source ?? null,
                     env_value: live?.env_value ?? null,
-                    // Saved here but not (yet) what the service runs with: a reload
-                    // failed, or the row was rejected (see problems).
-                    pending: Boolean(row) && status.ok && live?.source !== "admin",
+                    pending,
                     updated_at: row?.updated_at.toISOString() ?? null,
                     updated_by: row?.updated_by ?? null
                 };
@@ -91,7 +111,7 @@ export class AdminConfigService {
             fingerprint(value)
         );
 
-        const state = await this.reload(entry.key, previous, actor);
+        const state = await this.apply(entry, previous, actor);
         logger.setContext("adminConfig.set", { silent: true }).info({ message: "Admin config saved", data: { key: entry.key, actor, state } });
         return { key: entry.key, state };
     }
@@ -102,9 +122,44 @@ export class AdminConfigService {
         if (!previous) return { key: entry.key, state: "applied" as ApplyState };
 
         await this.repository.reset(entry.key, actor ?? null);
-        const state = await this.reload(entry.key, previous, actor);
+        const state = await this.apply(entry, previous, actor);
         logger.setContext("adminConfig.reset", { silent: true }).info({ message: "Admin config reset to env", data: { key: entry.key, actor, state } });
         return { key: entry.key, state };
+    }
+
+    /**
+     * One secret in full, for an admin who asked for it: the admin value, or the
+     * default behind it. The audit row is written first, so a value is never
+     * shown without a record of who saw it. Never log the result.
+     */
+    async reveal(key: string, body: unknown, actor: string | undefined) {
+        const entry = this.requireKey(key);
+        if (!entry.secret) throw new BadRequestError(`${entry.key} is not a secret`);
+        const parsed = revealSchema.safeParse(body);
+        if (!parsed.success) throw new BadRequestError('body must be { source: "admin" | "default" }');
+        if (!actor) throw new BadRequestError("x-admin-actor is required to reveal a secret");
+        const { source } = parsed.data;
+
+        const sealed = source === "admin" ? (await this.repository.find(entry.key))?.value_encrypted : await this.sealedDefault(entry.key, actor);
+        if (!sealed) throw new NotFoundError(`${entry.key} has no ${source} value`);
+
+        let value: string;
+        try {
+            value = decryptValue(config.configEncryptionKey, sealed);
+        } catch {
+            throw new UnprocessableEntityError("Cannot decrypt the value: CONFIG_ENCRYPTION_KEY is missing, or differs from the one it was saved with");
+        }
+
+        await this.repository.recordReveal(entry.key, source, actor, fingerprint(value));
+        logger.setContext("adminConfig.reveal", { silent: true }).info({ message: "Admin secret revealed", data: { key: entry.key, source, actor } });
+        return { key: entry.key, source, value };
+    }
+
+    /** The env value, which only Ingestion-Service can see. It crosses the network encrypted. */
+    private async sealedDefault(key: string, actor: string): Promise<string | null> {
+        const res = await callIngestion<{ set?: boolean; sealed?: string; error?: string }>("POST", `/api/v1/admin/config/secrets/${key}/sealed`, actor);
+        if (res.status !== 200) throw new UnprocessableEntityError(`Ingestion-Service could not hand over the value: ${res.body?.error ?? `answered ${res.status}`}`);
+        return res.body.set && res.body.sealed ? res.body.sealed : null;
     }
 
     /**
@@ -117,6 +172,16 @@ export class AdminConfigService {
         if (!parsedBody.success) throw new BadRequestError("body must be { value: string }");
         const value = parsedBody.data.value.trim();
 
+        try {
+            return await this.probe(entry, value);
+        } catch {
+            // Not the error itself: fetch quotes the URL it was given, and a
+            // webhook URL is a secret.
+            return { ok: false, message: "Could not reach the service to check the value" };
+        }
+    }
+
+    private async probe(entry: ConfigKey, value: string): Promise<{ ok: boolean; message: string }> {
         switch (entry.key) {
             case "IG_ACCESS_TOKEN": {
                 const version = await this.currentValue("IG_API_VERSION", "v25.0");
@@ -135,6 +200,20 @@ export class AdminConfigService {
                     signal: AbortSignal.timeout(10_000)
                 });
                 return res.ok ? { ok: true, message: "Anthropic accepted the key" } : { ok: false, message: `Anthropic rejected the key (HTTP ${res.status})` };
+            }
+            case "TYPESAFE_API_KEY": {
+                const [baseUrl, model] = await Promise.all([
+                    this.currentValue("TYPESAFE_BASE_URL", "https://api.typesafe.ai"),
+                    this.currentValue("FILTER_JEV_MODEL", "jev-1.16.0")
+                ]);
+                // No free endpoint to ask, so this is the smallest real question.
+                const res = await fetch(`${baseUrl.replace(/\/+$/, "")}/v1/systemone`, {
+                    method: "POST",
+                    headers: { Authorization: `Bearer ${value}`, "Content-Type": "application/json" },
+                    body: JSON.stringify({ model, state: { text: "test" }, questions: { ok: { type: "noul", instructions: "This is a test" } } }),
+                    signal: AbortSignal.timeout(10_000)
+                });
+                return res.ok ? { ok: true, message: `TypeSafe accepted the key (${model})` } : { ok: false, message: `TypeSafe rejected the request (HTTP ${res.status})` };
             }
             case "GOOGLE_CHAT_WEBHOOK_URL": {
                 const res = await fetch(value, {
@@ -178,6 +257,15 @@ export class AdminConfigService {
         if (row?.value) return row.value;
         const status = await this.ingestionStatus();
         return (status.ok && status.body.keys.find((entry) => entry.key === key)?.value) || fallback;
+    }
+
+    /** Puts a saved or removed override into force, in whichever service reads it. */
+    private async apply(entry: ConfigKey, previous: StoredConfig | null, actor: string | undefined): Promise<ApplyState> {
+        if (entry.owner === "core-api") {
+            await refreshLiveConfig(this.repository);
+            return "applied";
+        }
+        return this.reload(entry.key, previous, actor);
     }
 
     /**

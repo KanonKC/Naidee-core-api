@@ -28,13 +28,14 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 | GET | `/api/admin/runs/:step/:id/llm-calls` | the run's model calls with request, raw response and parsed result. Query: `result`, `after` (id), `limit` |
 | GET | `/api/admin/posts/:id` | a raw post with its IG payload, event and every model call made for it |
 | GET | `/api/admin/prompts/:hash` | a system prompt version |
-| GET | `/api/admin/configs` | editable settings with their source (`admin`/`env`/`default`/`unset`); secrets masked |
+| GET | `/api/admin/configs` | editable settings with their source (`admin`/`env`/`default`/`unset`), the default behind each one (`env_value`: the env var, or the code default when env has none), and what each is for; secrets masked |
 | PUT | `/api/admin/configs/:key` | set an override, body `{ "value": string }`. Applied at once through Ingestion-Service; a value it rejects is rolled back with `422` |
 | DELETE | `/api/admin/configs/:key` | remove the override so the env value applies |
 | POST | `/api/admin/configs/:key/test` | check a candidate value (IG token against Graph API, Anthropic key against `/v1/models`, webhook by sending a test message) without saving |
-| GET | `/api/admin/configs/audit` | who changed which key, when (never the value) |
+| POST | `/api/admin/configs/:key/reveal` | one secret in full, body `{ "source": "admin" \| "default" }`. Needs `x-admin-actor`; an audit row is written before the value is returned, and the value is never logged |
+| GET | `/api/admin/configs/audit` | who changed or revealed which key, when (never the value) |
 
-Admin settings live in `app_configs` and are read by Ingestion-Service ahead of its env vars. Secrets are AES-256-GCM encrypted with `CONFIG_ENCRYPTION_KEY`, which both services must share. The editable keys are listed in `src/admin/config-keys.ts` and must match Ingestion-Service's `internal/config/overrides.go`.
+Admin settings live in `app_configs` and are read by Ingestion-Service ahead of its env vars. Secrets are AES-256-GCM encrypted with `CONFIG_ENCRYPTION_KEY`, which both services must share. The editable keys are listed in `src/admin/config-keys.ts` and must match Ingestion-Service's `internal/config/overrides.go`, except the ones core-api reads itself (`owner: "core-api"`, now `NEAR_TRANSIT_WALK_MIN`), which `src/libs/live-config.ts` applies here. Env secrets are only visible to Ingestion-Service, so revealing a default asks it for the value encrypted with the same key.
 
 Admin env vars: `INGESTION_BASE_URL` (internal URL of Ingestion-Service, `http://naidee-ingestion-service:8082` on the shared `naidee-network`), `INGESTION_ADMIN_API_KEY` (its `ADMIN_API_KEY`), `CONFIG_ENCRYPTION_KEY` (`openssl rand -base64 32`).
 

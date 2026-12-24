@@ -306,11 +306,11 @@ model AppConfig {
   @@map("app_configs")
 }
 
-/// Who changed which admin setting, when. Never stores the value itself.
+/// Who changed (or was shown) which admin setting, when. Never stores the value itself.
 model AppConfigAudit {
   id                BigInt   @id @default(autoincrement())
   key               String
-  /// set | reset
+  /// set | reset | reveal (the admin value) | reveal_default (the env value)
   action            String
   actor             String?
   /// Last 8 hex chars of SHA-256 of the new value; tells two values apart without revealing either.
