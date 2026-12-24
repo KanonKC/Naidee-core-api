@@ -202,12 +202,32 @@ model FilterRun {
   @@map("filter_runs")
 }
 
-/// Every log line (info and above) of an ingestion, filter or processing run,
+/// Audit log of every on-demand BTS/MRT station refresh. A job of its own, started
+/// only from the admin dashboard: not on a cron and not part of Run all.
+model TransitRun {
+  id               BigInt    @id @default(autoincrement())
+  started_at       DateTime  @default(now()) @db.Timestamptz(6)
+  finished_at      DateTime? @db.Timestamptz(6)
+  /// running | completed | failed
+  status           String
+  /// Stations Overpass returned, also when there were too few to accept.
+  stations_fetched Int       @default(0)
+  error            String?
+  /// cron | manual
+  trigger          String    @default("cron")
+  /// Admin email for manual runs (forwarded by core-api as x-admin-actor).
+  triggered_by     String?
+
+  @@index([started_at], map: "idx_transit_runs_started_at")
+  @@map("transit_runs")
+}
+
+/// Every log line (info and above) of an ingestion, filter, processing or transit run,
 /// written by Ingestion-Service for the admin run timeline. run_id points into
-/// the run table named by step; no FK because it spans three tables.
+/// the run table named by step; no FK because it spans four tables.
 model PipelineRunLog {
   id      BigInt   @id @default(autoincrement())
-  /// ingestion | filter | processing
+  /// ingestion | filter | processing | transit
   step    String
   run_id  BigInt
   at      DateTime @default(now()) @db.Timestamptz(6)

@@ -21,9 +21,9 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/admin/pipeline/:step/run` | start `ingestion`, `filter`, `processing`, or `all` (ingest then filter then process). Body `{ "limit"?: number }`. `202` with `run_id`, `409` with the run already in progress |
-| GET | `/api/admin/pipeline/summary` | latest and open run per step, backlog counts, next cron times |
-| GET | `/api/admin/runs` | run history across the three steps, newest first. Query: `step`, `status`, `trigger` (`cron`/`manual`), `before` (ISO time, for paging), `limit` |
+| POST | `/api/admin/pipeline/:step/run` | start `ingestion`, `filter`, `processing`, `all` (ingest then filter then process), or `transit` (pull the BTS/MRT station list again; never part of `all`). Body `{ "limit"?: number }`, not for `transit`. `202` with `run_id`, `409` with the run already in progress |
+| GET | `/api/admin/pipeline/summary` | latest and open run per pipeline step, backlog counts, next cron times, and under `transit` the station refresh: latest and open run, stations stored, when they were last pulled, venues waiting to be re-matched |
+| GET | `/api/admin/runs` | run history across the three steps and `transit`, newest first. Query: `step`, `status`, `trigger` (`cron`/`manual`), `before` (ISO time, for paging), `limit` |
 | GET | `/api/admin/runs/:step/:id` | one run with its log lines and model call counts |
 | GET | `/api/admin/runs/:step/:id/llm-calls` | the run's model calls with request, raw response and parsed result. Query: `result`, `after` (id), `limit` |
 | GET | `/api/admin/posts/:id` | a raw post with its IG payload, event and every model call made for it |
