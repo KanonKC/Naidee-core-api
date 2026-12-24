@@ -50,6 +50,16 @@ npm install
 
 Copy `.env.example` to `.env` and point `DATABASE_URL` at a role that can create tables.
 
+### Keeping `.env` in the same shape as `.env.example`
+
+```bash
+python scripts/format_env.py            # rewrite .env
+python scripts/format_env.py --check    # report only, exits 1 if it would change
+python scripts/format_env.py --target ../other/.env.staging --template ../other/.env.example
+```
+
+Blank lines, comments and key order come from the template, values stay as they are in the target. Keys missing from the target get the template's value, and keys the template doesn't have move to the end under their own header. Free-text comments that exist only in the target are dropped, so run `--check` first to see which lines. Needs Python 3.7+, no packages. Tests: `python -m unittest discover scripts`.
+
 ```bash
 npm run prisma:generate
 ```
