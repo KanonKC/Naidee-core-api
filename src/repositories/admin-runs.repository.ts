@@ -1,13 +1,19 @@
 import { prisma } from "@/libs/prisma";
 
-export type Step = "ingestion" | "filter" | "processing";
-export const STEPS: Step[] = ["ingestion", "filter", "processing"];
+/** The three stages Run all goes through, in order. */
+export type PipelineStep = "ingestion" | "filter" | "processing";
+export const PIPELINE_STEPS: PipelineStep[] = ["ingestion", "filter", "processing"];
+
+/** Every job with a run history. transit (station refresh) stands alone and is never part of Run all. */
+export type Step = PipelineStep | "transit";
+export const STEPS: Step[] = [...PIPELINE_STEPS, "transit"];
 
 /** Statuses that mean the run has not finished yet, per step. */
 export const OPEN_STATUSES: Record<Step, string[]> = {
     ingestion: ["running"],
     filter: ["submitted", "polling"],
-    processing: ["submitted", "polling"]
+    processing: ["submitted", "polling"],
+    transit: ["running"]
 };
 
 export interface RunRow {
@@ -44,7 +50,8 @@ type AnyRun = {
 const COUNTERS: Record<Step, string[]> = {
     ingestion: ["sources_total", "sources_ok", "sources_failed", "posts_new", "posts_updated"],
     filter: ["posts_submitted", "posts_succeeded", "posts_failed", "events_found"],
-    processing: ["posts_submitted", "posts_succeeded", "posts_failed", "events_geocoded"]
+    processing: ["posts_submitted", "posts_succeeded", "posts_failed", "events_geocoded"],
+    transit: ["stations_fetched"]
 };
 
 function toRow(step: Step, run: AnyRun): RunRow {
@@ -72,6 +79,8 @@ function delegate(step: Step) {
             return prisma.filterRun as unknown as RunDelegate;
         case "processing":
             return prisma.processingRun as unknown as RunDelegate;
+        case "transit":
+            return prisma.transitRun as unknown as RunDelegate;
     }
 }
 
@@ -162,6 +171,15 @@ export class AdminRunsRepository {
             prisma.igRawPost.count({ where: { is_event: true, processed_at: null } })
         ]);
         return { awaiting_filter: awaitingFilter, awaiting_processing: awaitingProcessing };
+    }
+
+    /** What is stored now, whoever fetched it, and how many pinned venues still wait to be matched to it. */
+    async transitState() {
+        const [stations, venuesPending] = await Promise.all([
+            prisma.transitStation.aggregate({ _count: { _all: true }, _max: { refreshed_at: true } }),
+            prisma.venue.count({ where: { transit_tagged_at: null, lat: { not: null }, lng: { not: null } } })
+        ]);
+        return { stations: stations._count._all, refreshed_at: stations._max.refreshed_at, venues_pending: venuesPending };
     }
 
     async post(id: bigint) {
