@@ -14,6 +14,7 @@ Starts an Express server on `PORT` (default `8091`), CORS-restricted to `FRONTEN
 |---|---|---|
 | GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `categories` (comma-separated, matches any), `near_transit=true` (venue has a rail station within `NEAR_TRANSIT_WALK_MIN` walking minutes, default 10). Each venue carries `nearest_station: { name, name_th, line, walk_min } \| null` and `near_transit: boolean` |
 | GET | `/api/events/:id` | one event's detail, including its raw post's caption/permalink/media |
+| GET | `/api/map-config` | display settings for the public map: `{ venue_icon_size_px }` (`VENUE_ICON_SIZE_PX`, default 32). Nothing else from the config store is public |
 
 ### Admin API
 
@@ -35,7 +36,7 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 | POST | `/api/admin/configs/:key/reveal` | one secret in full, body `{ "source": "admin" \| "default" }`. Needs `x-admin-actor`; an audit row is written before the value is returned, and the value is never logged |
 | GET | `/api/admin/configs/audit` | who changed or revealed which key, when (never the value) |
 
-Admin settings live in `app_configs` and are read by Ingestion-Service ahead of its env vars. Secrets are AES-256-GCM encrypted with `CONFIG_ENCRYPTION_KEY`, which both services must share. The editable keys are listed in `src/admin/config-keys.ts` and must match Ingestion-Service's `internal/config/overrides.go`, except the ones core-api reads itself (`owner: "core-api"`, now `NEAR_TRANSIT_WALK_MIN`), which `src/libs/live-config.ts` applies here. Env secrets are only visible to Ingestion-Service, so revealing a default asks it for the value encrypted with the same key.
+Admin settings live in `app_configs` and are read by Ingestion-Service ahead of its env vars. Secrets are AES-256-GCM encrypted with `CONFIG_ENCRYPTION_KEY`, which both services must share. The editable keys are listed in `src/admin/config-keys.ts` and must match Ingestion-Service's `internal/config/overrides.go`, except the ones core-api reads itself (`owner: "core-api"`, now `NEAR_TRANSIT_WALK_MIN` and `VENUE_ICON_SIZE_PX`), which `src/libs/live-config.ts` applies here. Env secrets are only visible to Ingestion-Service, so revealing a default asks it for the value encrypted with the same key.
 
 Admin env vars: `INGESTION_BASE_URL` (internal URL of Ingestion-Service, `http://naidee-ingestion-service:8082` on the shared `naidee-network`), `INGESTION_ADMIN_API_KEY` (its `ADMIN_API_KEY`), `CONFIG_ENCRYPTION_KEY` (`openssl rand -base64 32`).
 

@@ -5,6 +5,7 @@ import config from "@/config";
 import winston from "@/libs/winston";
 import { encryptValue } from "@/libs/secret-box";
 import { liveConfig } from "@/libs/live-config";
+import { getMapConfig } from "@/controllers/map-config.controller";
 import { AdminConfigService } from "@/services/admin-config.service";
 import { AppConfigRepository, StoredConfig } from "@/repositories/app-config.repository";
 
@@ -55,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
     mock.restoreAll();
     liveConfig.nearTransitWalkMin = config.nearTransitWalkMin;
+    liveConfig.venueIconSizePx = config.venueIconSizePx;
 });
 
 function storeSecret(key = "ANTHROPIC_API_KEY") {
@@ -147,6 +149,22 @@ test("a core-api setting applies at once without Ingestion-Service", async () =>
     assert.equal(liveConfig.nearTransitWalkMin, 17);
     await service.reset("NEAR_TRANSIT_WALK_MIN", ACTOR);
     assert.equal(liveConfig.nearTransitWalkMin, before);
+});
+
+test("the public map config follows the admin icon size and exposes nothing else", async () => {
+    const read = () => {
+        let body: unknown;
+        getMapConfig({} as never, { json: (value: unknown) => void (body = value) } as never);
+        return body;
+    };
+    assert.deepEqual(read(), { data: { venue_icon_size_px: config.venueIconSizePx } });
+
+    assert.equal((await service.set("VENUE_ICON_SIZE_PX", { value: "48" }, ACTOR)).state, "applied");
+    assert.deepEqual(read(), { data: { venue_icon_size_px: 48 } });
+    assert.equal(liveConfig.nearTransitWalkMin, config.nearTransitWalkMin);
+
+    await service.reset("VENUE_ICON_SIZE_PX", ACTOR);
+    assert.deepEqual(read(), { data: { venue_icon_size_px: config.venueIconSizePx } });
 });
 
 test("a change Ingestion-Service rejects is rolled back", async () => {

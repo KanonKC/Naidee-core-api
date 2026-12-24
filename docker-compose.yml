@@ -15,6 +15,7 @@ services:
       - INGESTION_ADMIN_API_KEY=${INGESTION_ADMIN_API_KEY}
       - CONFIG_ENCRYPTION_KEY=${CONFIG_ENCRYPTION_KEY}
       - NEAR_TRANSIT_WALK_MIN=${NEAR_TRANSIT_WALK_MIN:-10}
+      - VENUE_ICON_SIZE_PX=${VENUE_ICON_SIZE_PX:-32}
     networks:
       - naidee-network
   tunnel:

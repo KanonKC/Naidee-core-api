@@ -45,7 +45,7 @@ test("catalog matches what Ingestion-Service accepts", () => {
         ].sort()
     );
     // Read by core-api itself; Ingestion-Service skips these rows (foreignKeys).
-    assert.deepEqual(CONFIG_KEYS.filter((entry) => entry.owner === "core-api").map((entry) => entry.key), ["NEAR_TRANSIT_WALK_MIN"]);
+    assert.deepEqual(CONFIG_KEYS.filter((entry) => entry.owner === "core-api").map((entry) => entry.key), ["NEAR_TRANSIT_WALK_MIN", "VENUE_ICON_SIZE_PX"]);
     for (const key of ["DATABASE_URL", "PORT", "ENV", "HTTP_BIND_ADDRESS", "ADMIN_API_KEY", "INGESTION_ADMIN_API_KEY", "CONFIG_ENCRYPTION_KEY"]) {
         assert.equal(findConfigKey(key), undefined, `${key} must stay env only`);
     }
@@ -63,6 +63,8 @@ test("every setting explains itself", () => {
 
 test("value validation", () => {
     const check = (k: string, v: string) => findConfigKey(k)!.schema.safeParse(v).success;
+    assert.ok(check("VENUE_ICON_SIZE_PX", "32"));
+    for (const bad of ["15", "129", "32.5", "32px", ""]) assert.ok(!check("VENUE_ICON_SIZE_PX", bad), bad);
     assert.ok(check("IG_API_VERSION", "v25.0"));
     assert.ok(!check("IG_API_VERSION", "25"));
     assert.ok(check("BATCH_POLL_TIMEOUT", "2h"));

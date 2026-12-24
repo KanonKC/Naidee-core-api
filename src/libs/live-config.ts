@@ -8,22 +8,31 @@ import TLogger, { Layer } from "@/logging/logger";
  * Starts as the env value; read it at the point of use, since it can change
  * while the process runs.
  */
-export const liveConfig = { nearTransitWalkMin: config.nearTransitWalkMin };
+export const liveConfig = { nearTransitWalkMin: config.nearTransitWalkMin, venueIconSizePx: config.venueIconSizePx };
 
-const KEY = "NEAR_TRANSIT_WALK_MIN";
+/** Config key to the field it sets. All of them are whole numbers. */
+const FIELDS: Record<string, keyof typeof liveConfig> = {
+    NEAR_TRANSIT_WALK_MIN: "nearTransitWalkMin",
+    VENUE_ICON_SIZE_PX: "venueIconSizePx"
+};
 const REFRESH_MS = 60_000;
 
 /** What a core-api key falls back to without an admin value. */
 export function envDefault(key: string): { env_source: "env" | "default"; env_value: string } | null {
-    if (key !== KEY) return null;
-    return { env_source: process.env[KEY] ? "env" : "default", env_value: String(config.nearTransitWalkMin) };
+    const field = FIELDS[key];
+    if (!field) return null;
+    return { env_source: process.env[key] ? "env" : "default", env_value: String(config[field]) };
 }
 
 /** Re-reads the overrides. An unusable row falls back to env. */
 export async function refreshLiveConfig(repository: Pick<AppConfigRepository, "find"> = new AppConfigRepository()): Promise<void> {
-    const row = await repository.find(KEY);
-    const parsed = findConfigKey(KEY)!.schema.safeParse(row?.value ?? "");
-    liveConfig.nearTransitWalkMin = parsed.success ? Number(parsed.data) : config.nearTransitWalkMin;
+    await Promise.all(
+        Object.entries(FIELDS).map(async ([key, field]) => {
+            const row = await repository.find(key);
+            const parsed = findConfigKey(key)!.schema.safeParse(row?.value ?? "");
+            liveConfig[field] = parsed.success ? Number(parsed.data) : config[field];
+        })
+    );
 }
 
 /**

@@ -14,4 +14,6 @@ export default interface Configurations {
     configEncryptionKey: string;
     /** A venue counts as "near BTS/MRT" when a station is at most this many walking minutes away. */
     nearTransitWalkMin: number;
+    /** Height in px of a venue's own icon on the public map. */
+    venueIconSizePx: number;
 }

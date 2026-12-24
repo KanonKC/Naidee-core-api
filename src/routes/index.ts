@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { EventsController } from "@/controllers/events.controller";
 import { VenuesController } from "@/controllers/venues.controller";
+import { getMapConfig } from "@/controllers/map-config.controller";
 import { authenticateAdmin } from "@/middleware/authenticate-admin";
 import { AdminController } from "@/controllers/admin.controller";
 
@@ -10,6 +11,7 @@ const venuesController = new VenuesController();
 
 router.get("/events", (req, res, next) => eventsController.list(req, res, next));
 router.get("/events/:id", (req, res, next) => eventsController.getById(req, res, next));
+router.get("/map-config", getMapConfig);
 
 router.patch("/admin/venues", authenticateAdmin, (req, res, next) => venuesController.bulkUpdate(req, res, next));
 

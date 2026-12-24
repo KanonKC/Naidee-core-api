@@ -13,7 +13,8 @@ const config: Configurations = {
     ingestionBaseUrl: (process.env.INGESTION_BASE_URL || "http://localhost:8082").replace(/\/+$/, ""),
     ingestionAdminApiKey: process.env.INGESTION_ADMIN_API_KEY || "",
     configEncryptionKey: process.env.CONFIG_ENCRYPTION_KEY || "",
-    nearTransitWalkMin: Number(process.env.NEAR_TRANSIT_WALK_MIN) || 10
+    nearTransitWalkMin: Number(process.env.NEAR_TRANSIT_WALK_MIN) || 10,
+    venueIconSizePx: Number(process.env.VENUE_ICON_SIZE_PX) || 32
 }
 
 export default config;
