@@ -4,16 +4,20 @@ import { prisma } from "@/libs/prisma";
 export type PipelineStep = "ingestion" | "filter" | "processing";
 export const PIPELINE_STEPS: PipelineStep[] = ["ingestion", "filter", "processing"];
 
-/** Every job with a run history. transit (station refresh) stands alone and is never part of Run all. */
-export type Step = PipelineStep | "transit";
-export const STEPS: Step[] = [...PIPELINE_STEPS, "transit"];
+/**
+ * Every job with a run history. transit (station refresh) and walking (venue to
+ * station walking times) stand alone and are never part of Run all.
+ */
+export type Step = PipelineStep | "transit" | "walking";
+export const STEPS: Step[] = [...PIPELINE_STEPS, "transit", "walking"];
 
 /** Statuses that mean the run has not finished yet, per step. */
 export const OPEN_STATUSES: Record<Step, string[]> = {
     ingestion: ["running"],
     filter: ["submitted", "polling"],
     processing: ["submitted", "polling"],
-    transit: ["running"]
+    transit: ["running"],
+    walking: ["running"]
 };
 
 export interface RunRow {
@@ -26,6 +30,8 @@ export interface RunRow {
     finished_at: Date | null;
     error: string | null;
     batch_id: string | null;
+    /** walking only: osrm, or haversine for the straight-line estimate. */
+    router: string | null;
     counters: Record<string, number>;
 }
 
@@ -44,6 +50,7 @@ type AnyRun = {
     finished_at: Date | null;
     error: string | null;
     batch_id?: string | null;
+    router?: string | null;
     [key: string]: unknown;
 };
 
@@ -51,7 +58,8 @@ const COUNTERS: Record<Step, string[]> = {
     ingestion: ["sources_total", "sources_ok", "sources_failed", "posts_new", "posts_updated"],
     filter: ["posts_submitted", "posts_succeeded", "posts_failed", "events_found"],
     processing: ["posts_submitted", "posts_succeeded", "posts_failed", "events_geocoded"],
-    transit: ["stations_fetched"]
+    transit: ["stations_fetched"],
+    walking: ["venues_updated", "venues_failed", "venues_with_station"]
 };
 
 function toRow(step: Step, run: AnyRun): RunRow {
@@ -67,6 +75,7 @@ function toRow(step: Step, run: AnyRun): RunRow {
         finished_at: run.finished_at,
         error: run.error,
         batch_id: run.batch_id ?? null,
+        router: run.router ?? null,
         counters
     };
 }
@@ -81,6 +90,8 @@ function delegate(step: Step) {
             return prisma.processingRun as unknown as RunDelegate;
         case "transit":
             return prisma.transitRun as unknown as RunDelegate;
+        case "walking":
+            return prisma.walkingRun as unknown as RunDelegate;
     }
 }
 

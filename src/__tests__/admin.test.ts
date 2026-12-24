@@ -92,7 +92,7 @@ test("value validation", () => {
 
 test("open runs past their limit are stale", () => {
     const now = Date.parse("2026-12-20T12:00:00Z");
-    const base = { id: BigInt(1), trigger: "cron", triggered_by: null, error: null, batch_id: null, counters: {}, finished_at: null };
+    const base = { id: BigInt(1), trigger: "cron", triggered_by: null, error: null, batch_id: null, router: null, counters: {}, finished_at: null };
     const fresh = serializeRun({ ...base, step: "ingestion", status: "running", started_at: new Date(now - 60_000) }, now);
     const stuck = serializeRun({ ...base, step: "ingestion", status: "running", started_at: new Date(now - 20 * 60_000) }, now);
     const polling = serializeRun({ ...base, step: "filter", status: "polling", started_at: new Date(now - 60 * 60_000) }, now);
@@ -119,26 +119,28 @@ function stubIngestion(status: number, body: unknown) {
     };
 }
 
-test("transit has its own trigger and Run all never calls it", async () => {
+test("transit and walking have their own triggers and Run all never calls them", async () => {
     const service = new AdminPipelineService({} as AdminRunsRepository);
     const ingestion = stubIngestion(202, { run_id: 7, status: "started" });
     try {
         const transit = await service.trigger("transit", {}, "admin@example.com");
         assert.deepEqual(transit, { httpStatus: 202, body: { status: "started", step: "transit", run_id: "7" } });
+        await service.trigger("walking", {}, "admin@example.com");
         await service.trigger("all", {}, "admin@example.com");
-        assert.deepEqual(ingestion.calls, ["POST /api/v1/admin/transit/trigger", "POST /api/v1/admin/pipeline/run-all"]);
+        assert.deepEqual(ingestion.calls, ["POST /api/v1/admin/transit/trigger", "POST /api/v1/admin/walking/trigger", "POST /api/v1/admin/pipeline/run-all"]);
 
+        await assert.rejects(service.trigger("walking", { limit: 5 }, undefined), /does not take a limit/);
         await assert.rejects(service.trigger("transit", { limit: 5 }, undefined), /does not take a limit/);
-        assert.equal(ingestion.calls.length, 2, "a refused trigger must not reach ingestion");
+        assert.equal(ingestion.calls.length, 3, "a refused trigger must not reach ingestion");
     } finally {
         ingestion.restore();
     }
 });
 
-test("summary keeps transit apart from the three pipeline steps", async () => {
+test("summary keeps transit and walking apart from the three pipeline steps", async () => {
     const run = (step: Step): RunRow => ({
         step, id: BigInt(1), status: step === "transit" ? "running" : "completed", trigger: "manual", triggered_by: null,
-        started_at: new Date(), finished_at: null, error: null, batch_id: null, counters: {}
+        started_at: new Date(), finished_at: null, error: null, batch_id: null, router: step === "walking" ? "osrm" : null, counters: {}
     });
     const runs = {
         latest: async (step: Step) => run(step),
@@ -151,6 +153,8 @@ test("summary keeps transit apart from the three pipeline steps", async () => {
         const summary = await new AdminPipelineService(runs).summary();
         assert.deepEqual(summary.steps.map((entry) => entry.step), ["ingestion", "filter", "processing"]);
         assert.equal(summary.transit.open?.step, "transit");
+        assert.equal(summary.walking.latest?.router, "osrm");
+        assert.equal(summary.walking.open, null);
         assert.equal(summary.transit.stations, 210);
         assert.equal(summary.transit.refreshed_at, "2026-12-24T00:00:00.000Z");
         assert.equal(summary.transit.venues_pending, 12);
