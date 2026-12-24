@@ -366,7 +366,8 @@ model TransitStation {
   @@map("transit_stations")
 }
 
-/// The 1 to 3 nearest stations to a venue within walking range, with the walk time.
+/// The nearest stations to a venue within walking range (3 by default, an interchange
+/// has one row per line), with the walk time.
 /// "Near BTS/MRT" is any row with walk_min <= NEAR_TRANSIT_WALK_MIN (10 by default).
 model VenueTransit {
   venue_id   BigInt

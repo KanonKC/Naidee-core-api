@@ -12,15 +12,19 @@ export interface ListEventsFilters {
     nearTransit?: boolean;
 }
 
-/** The venue's single closest station, for "เดิน 6 นาทีจาก BTS สยาม" on cards. */
-const venueInclude = {
+/** Every stored station of the venue, closest first. */
+const venueDetailInclude = {
     include: {
         transit: {
             orderBy: [{ walk_min: "asc" }, { distance_m: "asc" }],
-            take: 1,
             include: { station: true }
         }
     }
+} satisfies Prisma.VenueDefaultArgs;
+
+/** Only the closest one, for "เดิน 6 นาทีจาก BTS สยาม" on cards. */
+const venueInclude = {
+    include: { transit: { ...venueDetailInclude.include.transit, take: 1 } }
 } satisfies Prisma.VenueDefaultArgs;
 
 export class EventsRepository {
@@ -63,7 +67,7 @@ export class EventsRepository {
                 review_status: { in: PUBLIC_REVIEW_STATUSES }
             },
             include: {
-                venue: venueInclude,
+                venue: venueDetailInclude,
                 raw_post: { include: { source: true } }
             }
         });
