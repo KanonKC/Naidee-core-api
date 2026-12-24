@@ -39,6 +39,13 @@ export class AppConfigRepository {
         return deleted.count > 0;
     }
 
+    /** Record that someone was shown a secret in full. */
+    async recordReveal(key: string, source: "admin" | "default", actor: string, fingerprint: string): Promise<void> {
+        await prisma.appConfigAudit.create({
+            data: { key, action: source === "admin" ? "reveal" : "reveal_default", actor, value_fingerprint: fingerprint }
+        });
+    }
+
     async audit(limit: number) {
         return prisma.appConfigAudit.findMany({ orderBy: { at: "desc" }, take: limit });
     }

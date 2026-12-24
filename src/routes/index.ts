@@ -27,5 +27,6 @@ router.get("/admin/configs/audit", authenticateAdmin, AdminController.configAudi
 router.put("/admin/configs/:key", authenticateAdmin, AdminController.setConfig);
 router.delete("/admin/configs/:key", authenticateAdmin, AdminController.resetConfig);
 router.post("/admin/configs/:key/test", authenticateAdmin, AdminController.testConfig);
+router.post("/admin/configs/:key/reveal", authenticateAdmin, AdminController.revealConfig);
 
 export default router;

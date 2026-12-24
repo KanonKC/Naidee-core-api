@@ -7,6 +7,7 @@ import TLogger, { Layer } from "@/logging/logger";
 import routes from "@/routes";
 import { errorHandler } from "@/middleware/error-handler";
 import { isValidEncryptionKey } from "@/libs/secret-box";
+import { startLiveConfig } from "@/libs/live-config";
 
 const logger = new TLogger(Layer.OTHER);
 
@@ -38,6 +39,8 @@ async function main() {
         logger.error({ message: "CONFIG_ENCRYPTION_KEY must be base64 of 32 bytes" });
         process.exit(1);
     }
+
+    await startLiveConfig();
 
     const app = express();
     app.use(cors({ origin: config.frontendOrigin }));
