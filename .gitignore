@@ -3,3 +3,4 @@ build/
 generated/
 .env
 *.log
+__pycache__/
