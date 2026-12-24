@@ -7,7 +7,8 @@ const TRIGGER_PATHS: Record<Step, { path: string; limitParam?: string }> = {
     ingestion: { path: "/api/v1/admin/ingestion/trigger", limitParam: "post_limit" },
     filter: { path: "/api/v1/admin/filter/trigger", limitParam: "limit" },
     processing: { path: "/api/v1/admin/processing/trigger", limitParam: "limit" },
-    transit: { path: "/api/v1/admin/transit/trigger" }
+    transit: { path: "/api/v1/admin/transit/trigger" },
+    walking: { path: "/api/v1/admin/walking/trigger" }
 };
 
 /** A run that has not finished after this long is shown as stale. */
@@ -15,13 +16,14 @@ const STALE_AFTER_MS: Record<Step, number> = {
     ingestion: 15 * 60_000,
     filter: 2 * 60 * 60_000 + 10 * 60_000,
     processing: 2 * 60 * 60_000 + 10 * 60_000,
-    transit: 10 * 60_000
+    transit: 10 * 60_000,
+    walking: 30 * 60_000
 };
 
 const triggerSchema = z.object({ limit: z.number().int().min(1).max(100_000).optional() }).strict();
 
 const listSchema = z.object({
-    step: z.enum(["ingestion", "filter", "processing", "transit"]).optional(),
+    step: z.enum(["ingestion", "filter", "processing", "transit", "walking"]).optional(),
     status: z.string().max(32).optional(),
     trigger: z.enum(["cron", "manual"]).optional(),
     before: z.iso.datetime({ offset: true }).optional(),
@@ -59,6 +61,7 @@ export function serializeRun(run: RunRow, now = Date.now()) {
         duration_ms: (run.finished_at ?? new Date(now)).getTime() - run.started_at.getTime(),
         error: run.error,
         batch_id: run.batch_id,
+        router: run.router,
         counters: run.counters
     };
 }
@@ -107,13 +110,15 @@ export class AdminPipelineService {
 
     async summary() {
         const now = Date.now();
-        const [latest, open, backlog, transitLatest, transitOpen, transitState, status] = await Promise.all([
+        const [latest, open, backlog, transitLatest, transitOpen, transitState, walkingLatest, walkingOpen, status] = await Promise.all([
             Promise.all(PIPELINE_STEPS.map((step) => this.runs.latest(step))),
             Promise.all(PIPELINE_STEPS.map((step) => this.runs.latestOpen(step))),
             this.runs.backlog(),
             this.runs.latest("transit"),
             this.runs.latestOpen("transit"),
             this.runs.transitState(),
+            this.runs.latest("walking"),
+            this.runs.latestOpen("walking"),
             callIngestion<{ run_all_in_progress: boolean; steps: Record<string, { next_run: string | null }> }>("GET", "/api/v1/admin/pipeline/status")
                 .then((res) => (res.status === 200 ? { ok: true as const, body: res.body } : { ok: false as const, error: `answered ${res.status}` }))
                 .catch((error: Error) => ({ ok: false as const, error: error.message }))
@@ -134,6 +139,10 @@ export class AdminPipelineService {
                 stations: transitState.stations,
                 refreshed_at: transitState.refreshed_at?.toISOString() ?? null,
                 venues_pending: transitState.venues_pending
+            },
+            walking: {
+                latest: walkingLatest ? serializeRun(walkingLatest, now) : null,
+                open: walkingOpen ? serializeRun(walkingOpen, now) : null
             },
             run_all_in_progress: status.ok ? status.body.run_all_in_progress : null,
             ingestion_reachable: status.ok,
@@ -160,7 +169,7 @@ export class AdminPipelineService {
         const run = await this.runs.get(step, id);
         if (!run) throw new NotFoundError(`${step} run ${id} not found`);
 
-        const [logs, calls] = await Promise.all([this.runs.logs(step, id, 2000), step === "ingestion" || step === "transit" ? [] : this.runs.llmCallCounts(step, id)]);
+        const [logs, calls] = await Promise.all([this.runs.logs(step, id, 2000), step === "filter" || step === "processing" ? this.runs.llmCallCounts(step, id) : []]);
         return {
             run: serializeRun(run),
             logs: serializeBigInts(logs),

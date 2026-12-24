@@ -85,7 +85,7 @@ const inIngestion = (stage: string, file: string): ConfigUsage => ({ service: "I
 const inCore = (stage: string, file: string): ConfigUsage => ({ service: "Core-API", stage, file: `src/${file}` });
 
 const FILTER_JEV_ONLY = "มีผลเฉพาะเมื่อ FILTER_PROVIDER เป็น jev";
-const NEW_VENUES_ONLY = "มีผลกับสถานที่ที่ถูกจับคู่หลังจากนี้ สถานที่ที่จับคู่ไปแล้วจะไม่คำนวณใหม่";
+const NEW_VENUES_ONLY = "มีผลกับสถานที่ที่ถูกจับคู่หลังจากนี้ ถ้าอยากให้สถานที่เดิมใช้ค่าใหม่ด้วย ให้กดคำนวณเวลาเดินใหม่ในหน้า Dashboard";
 const NEXT_BOOT = "อ่านครั้งเดียวตอน service เริ่มทำงาน จึงมีผลเมื่อ restart หรือ deploy ครั้งถัดไป";
 
 type Entry = Pick<ConfigKey, "key" | "label" | "description" | "used_in" | "schema"> & Partial<Omit<ConfigKey, "group">>;
@@ -360,7 +360,7 @@ export const CONFIG_KEYS: ConfigKey[] = [
             label: "จำนวนสถานที่ที่จับคู่ต่อรอบ",
             type: "number",
             unit: "สถานที่",
-            description: "ท้ายรอบ Process แต่ละรอบ จับคู่สถานีให้สถานที่ที่ยังไม่มีข้อมูลได้มากสุดกี่แห่ง",
+            description: "ท้ายรอบ Process แต่ละรอบ จับคู่สถานีให้สถานที่ที่ยังไม่มีข้อมูลได้มากสุดกี่แห่ง และเป็นขนาดชุดของงานคำนวณเวลาเดินใหม่ที่กดจากหน้า Dashboard",
             used_in: [inIngestion("จับคู่สถานี", "services/transit/transit.service.go")],
             schema: positiveInt(10_000)
         },

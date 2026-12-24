@@ -222,12 +222,37 @@ model TransitRun {
   @@map("transit_runs")
 }
 
-/// Every log line (info and above) of an ingestion, filter, processing or transit run,
+/// Audit log of every on-demand recalculation of venue to station walking times
+/// (venue_transit). A job of its own, like TransitRun: never part of Run all.
+model WalkingRun {
+  id                  BigInt    @id @default(autoincrement())
+  started_at          DateTime  @default(now()) @db.Timestamptz(6)
+  finished_at         DateTime? @db.Timestamptz(6)
+  /// running | completed | partial | failed
+  status              String
+  /// Where the times came from: osrm | haversine (straight-line estimate)
+  router              String
+  venues_updated      Int       @default(0)
+  /// Venues the router could not answer for; they keep their previous times.
+  venues_failed       Int       @default(0)
+  /// How many of venues_updated have a station within walking range.
+  venues_with_station Int       @default(0)
+  error               String?
+  /// cron | manual
+  trigger             String    @default("cron")
+  /// Admin email for manual runs (forwarded by core-api as x-admin-actor).
+  triggered_by        String?
+
+  @@index([started_at], map: "idx_walking_runs_started_at")
+  @@map("walking_runs")
+}
+
+/// Every log line (info and above) of an ingestion, filter, processing, transit or walking run,
 /// written by Ingestion-Service for the admin run timeline. run_id points into
-/// the run table named by step; no FK because it spans four tables.
+/// the run table named by step; no FK because it spans five tables.
 model PipelineRunLog {
   id      BigInt   @id @default(autoincrement())
-  /// ingestion | filter | processing | transit
+  /// ingestion | filter | processing | transit | walking
   step    String
   run_id  BigInt
   at      DateTime @default(now()) @db.Timestamptz(6)
