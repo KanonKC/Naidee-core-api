@@ -18,20 +18,20 @@ function parseDate(value: string | undefined, field: string): Date | undefined {
     return date;
 }
 
-function serializeNearestStation(venue: NonNullable<EventWithVenue["venue"]>) {
-    const nearest = venue.transit[0];
-    if (!nearest) return null;
+type VenueWithTransit = NonNullable<EventWithVenue["venue"]>;
+
+function serializeStation({ station, walk_min }: VenueWithTransit["transit"][number]) {
     return {
-        name: nearest.station.name,
-        name_th: nearest.station.name_th,
-        line: nearest.station.line,
-        walk_min: nearest.walk_min
+        name: station.name,
+        name_th: station.name_th,
+        line: station.line,
+        walk_min
     };
 }
 
 function serializeVenue(venue: EventWithVenue["venue"]) {
     if (!venue) return null;
-    const nearestStation = serializeNearestStation(venue);
+    const nearestStation = venue.transit[0] ? serializeStation(venue.transit[0]) : null;
     return {
         id: venue.id.toString(),
         name: venue.name_th ?? venue.name,
@@ -63,8 +63,16 @@ function serializeEvent(event: EventWithVenue) {
 }
 
 function serializeEventDetail(event: EventWithDetail) {
+    const summary = serializeEvent(event);
     return {
-        ...serializeEvent(event),
+        ...summary,
+        venue: summary.venue && {
+            ...summary.venue,
+            /** Stations that count as near, closest first. An interchange has one entry per line. */
+            nearby_stations: (event.venue?.transit ?? [])
+                .filter((match) => match.walk_min <= liveConfig.nearTransitWalkMin)
+                .map(serializeStation)
+        },
         caption: event.raw_post.caption,
         permalink: event.raw_post.permalink,
         media_url: event.raw_post.media_url,
