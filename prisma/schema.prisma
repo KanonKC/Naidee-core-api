@@ -361,6 +361,8 @@ model TransitStation {
   lng          Float
   refreshed_at DateTime       @default(now()) @db.Timestamptz(6)
   venues       VenueTransit[]
+  links_from   TransitLink[]  @relation("TransitLinkFrom")
+  links_to     TransitLink[]  @relation("TransitLinkTo")
 
   @@unique([osm_id, line], map: "uq_transit_stations_osm_line")
   @@map("transit_stations")
@@ -382,4 +384,23 @@ model VenueTransit {
   @@id([venue_id, station_id])
   @@index([venue_id, walk_min], map: "idx_venue_transit_venue_walk")
   @@map("venue_transit")
+}
+
+/// How the rail network joins up, for planning a route between stations.
+/// Written by Ingestion with every station refresh; Core only reads it.
+/// Each pair is stored once in one direction, but every link is two-way.
+model TransitLink {
+  from_station_id BigInt
+  to_station_id   BigInt
+  /// ride: neighbouring stations on one line, in the order the OSM route runs.
+  /// transfer: stations on two lines close enough (400 m straight line) to change trains on foot.
+  kind            String
+  /// Straight-line meters between the two stations.
+  distance_m      Int
+  from_station    TransitStation @relation("TransitLinkFrom", fields: [from_station_id], references: [id], onDelete: Cascade)
+  to_station      TransitStation @relation("TransitLinkTo", fields: [to_station_id], references: [id], onDelete: Cascade)
+
+  @@id([from_station_id, to_station_id])
+  @@index([to_station_id], map: "idx_transit_links_to")
+  @@map("transit_links")
 }

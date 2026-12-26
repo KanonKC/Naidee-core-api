@@ -97,6 +97,7 @@ All defined in [prisma/schema.prisma](prisma/schema.prisma):
 | `events` | one structured event extracted from one raw post |
 | `transit_stations` | Bangkok rail stations (BTS, MRT, ARL, SRT Red, monorails), one row per station per line. Written by Ingestion from OpenStreetMap |
 | `venue_transit` | the nearest stations to each venue (3 by default) with walking minutes, one row per line at an interchange. Written by Ingestion; `venues.transit_tagged_at IS NULL` queues a venue for (re)tagging, and `PATCH /admin/venues` clears it when lat/lng change |
+| `transit_links` | how the rail network joins up, for route planning: `ride` = neighbouring stations on one line (from the OSM route order), `transfer` = stations on two lines within 400 m. Each pair stored once, read as two-way. Rewritten by Ingestion with every station refresh |
 
 `ig_raw_posts.raw_payload` keeps the untouched JSON node. When the schema grows a field we do not map today, it can be backfilled from there without re-hitting the Instagram API.
 
