@@ -153,6 +153,15 @@ export class DayTripService {
         const result = runPlanner({ stops, travel: minutes, startAt, endBy, keepOrder: input.order === "as_given" });
         for (const k of result.dropped) dropped.push({ event_id: usable[k].event.id.toString(), reason: "does_not_fit" });
 
+        // Waiting at the first stop just means leaving later: move the departure instead.
+        let departAt = startAt;
+        const first = result.visits[0];
+        if (first && first.wait > 0) {
+            departAt += first.wait;
+            first.arrive += first.wait;
+            first.wait = 0;
+        }
+
         const at = (m: number) => bangkokInstant(input.date, m).toISOString();
         let from = 0;
         const legs: Travel[] = [];
@@ -192,7 +201,7 @@ export class DayTripService {
         const tripEnd = result.finish;
         const hasFood = result.visits.some((v) => looksLikeFood(usable[v.stop].event));
         if (!hasFood) {
-            const meals = MEAL_WINDOWS.filter((w) => Math.min(tripEnd, w.to) - Math.max(startAt, w.from) >= MEAL_OVERLAP_MIN);
+            const meals = MEAL_WINDOWS.filter((w) => Math.min(tripEnd, w.to) - Math.max(departAt, w.from) >= MEAL_OVERLAP_MIN);
             if (meals.length > 0) {
                 const names = meals.map((m) => (m.name === "lunch" ? "มื้อกลางวัน" : "มื้อเย็น")).join(" และ ");
                 warnings.push({ code: "no_meal", message: `ทริปนี้คร่อม${names} แต่ยังไม่มีจุดที่น่าจะมีของกิน` });
@@ -202,7 +211,8 @@ export class DayTripService {
         return {
             date: input.date,
             order: input.order,
-            start: { ...input.start, time: input.start_time, at: at(startAt) },
+            /** time: when to leave, which can be later than the earliest the user gave (earliest). */
+            start: { ...input.start, time: hhmm(departAt), earliest: input.start_time, at: at(departAt) },
             end: { ...(input.end ?? input.start), same_as_start: !input.end, by: input.end_time ?? null },
             stops: visits,
             return_travel: back,

@@ -175,6 +175,10 @@ test("plan: timeline, dropped stops with reasons, meal warning", async () => {
     );
     assert.ok(result.warnings.some((w) => w.code === "no_meal"));
     assert.equal(result.total_travel_min, 45);
+    // Stop 3 opens at 11:00, 15 min away: leave at 10:45 instead of waiting there.
+    assert.equal(result.start.time, "10:45");
+    assert.equal(result.stops[0].wait_min, 0);
+    assert.equal(result.stops[0].arrive_at, at(DAY, "11:00").toISOString());
 
     repo.events.push(tripEvent(4, 4, 13.74, 100.535, { categories: ["market"] }));
     const withFood = await service(repo).plan(input(["1", "3", "4"]));
