@@ -1,17 +1,21 @@
 class TError extends Error {
     status: number
     error_code: string
-    constructor({ message, status, error_code = "0" }: { message: string, status: number, error_code?: string }) {
+    /** Extra fields for the client to act on. Must be JSON-safe. */
+    details?: Record<string, unknown>
+    constructor({ message, status, error_code = "0", details }: { message: string, status: number, error_code?: string, details?: Record<string, unknown> }) {
         super(message)
         this.status = status
         this.error_code = error_code
+        this.details = details
     }
 
     toJSON() {
         return {
             message: this.message,
             status: this.status,
-            error_code: this.error_code
+            error_code: this.error_code,
+            ...(this.details ? { details: this.details } : {})
         }
     }
 }
@@ -53,8 +57,8 @@ class BadGatewayError extends TError {
 }
 
 class ConflictError extends TError {
-    constructor(message?: string) {
-        super({ message: message ?? "Conflict", status: 409 })
+    constructor(message?: string, details?: Record<string, unknown>) {
+        super({ message: message ?? "Conflict", status: 409, details })
     }
 }
 

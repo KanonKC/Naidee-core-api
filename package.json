@@ -12,6 +12,7 @@
     "prisma:status": "prisma migrate status",
     "prisma:studio": "prisma studio",
     "prisma:seed": "ts-node --require tsconfig-paths/register prisma/seed.ts",
+    "venues:merge": "ts-node --require tsconfig-paths/register src/scripts/merge-venues.ts",
     "test": "node --require ts-node/register/transpile-only --require tsconfig-paths/register --test src/__tests__/*.test.ts"
   },
   "author": "",
