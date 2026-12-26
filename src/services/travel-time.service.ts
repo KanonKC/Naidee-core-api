@@ -14,6 +14,8 @@ export const BOARDING_MIN = 4;
 export const ACCESS_MAX_WALK_MIN = 15;
 /** How many of those stations are tried per point. */
 const ACCESS_STATIONS = 4;
+/** Rail is only suggested when it beats walking by at least this much: a short walk is simpler. */
+export const RAIL_MIN_SAVING_MIN = 5;
 /** How long the rail network is kept in memory before it is read again. */
 const NETWORK_TTL_MS = 10 * 60_000;
 
@@ -86,7 +88,7 @@ export class TravelTimeService {
                 const walk_m = walks.meters[i][j];
                 if (i === j) return { minutes: 0, mode: "walk", walk_min: 0, walk_m: 0, rail: null };
                 const rail = this.bestRail(network, access[i], access[j]);
-                const useRail = rail !== null && rail.minutes < walk_min;
+                const useRail = rail !== null && rail.minutes + RAIL_MIN_SAVING_MIN <= walk_min;
                 return { minutes: useRail ? rail.minutes : walk_min, mode: useRail ? "rail" : "walk", walk_min, walk_m, rail };
             })
         );

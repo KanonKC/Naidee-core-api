@@ -447,3 +447,25 @@ model TransitLink {
   @@index([to_station_id], map: "idx_transit_links_to")
   @@map("transit_links")
 }
+
+/// A saved Day Trip. No login: anyone with share_token can view it, and only
+/// whoever holds the edit token (returned once, when it is created) can change it.
+model DayTrip {
+  id              BigInt   @id @default(autoincrement())
+  /// Random, URL-safe. The public link is /trip/<share_token>.
+  share_token     String   @unique
+  /// sha256 hex of the edit token. The token itself is never stored.
+  edit_token_hash String
+  title           String?
+  /// Bangkok calendar day of the trip.
+  trip_date       DateTime @db.Date
+  /// What the user asked for (start, end, stops, stay times). Plans are re-made from it.
+  input           Json
+  /// The plan made when it was last saved, shown as is when the link is opened.
+  plan            Json
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([trip_date], map: "idx_day_trips_trip_date")
+  @@map("day_trips")
+}

@@ -45,7 +45,7 @@ function serializeVenue(venue: EventWithVenue["venue"]) {
     };
 }
 
-function serializeEvent(event: EventWithVenue) {
+export function serializeEvent(event: EventWithVenue) {
     return {
         id: event.id.toString(),
         title: event.title,
