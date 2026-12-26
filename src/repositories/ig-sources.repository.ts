@@ -1,0 +1,59 @@
+import { prisma } from "@/libs/prisma";
+import { Prisma } from "../../generated/prisma/client";
+import { ConflictError, NotFoundError } from "@/errors";
+import type { IgSourceUpdate } from "@/schemas/ig-source.schema";
+
+const WITH_COUNT = { _count: { select: { raw_posts: true } } } as const;
+
+export type IgSourceWithCount = Prisma.IgSourceGetPayload<{ include: typeof WITH_COUNT }>;
+
+/**
+ * The columns an edit writes. Turning a source back on, or pointing it at
+ * another username, starts a new failure streak: Ingestion deactivates at a
+ * fixed count, so an old streak would switch it off again on the next error.
+ */
+export function igSourceChanges(current: { username: string; is_active: boolean }, update: IgSourceUpdate, now = new Date()): Prisma.IgSourceUpdateInput {
+    const reactivated = update.is_active === true && !current.is_active;
+    const renamed = update.username !== undefined && update.username !== current.username;
+    return {
+        ...update,
+        ...(reactivated || renamed ? { consecutive_failures: 0, last_error: null } : {}),
+        updated_at: now
+    };
+}
+
+export class IgSourcesRepository {
+    /** Every source. A few hundred rows at most, so no paging. */
+    list(): Promise<IgSourceWithCount[]> {
+        return prisma.igSource.findMany({ include: WITH_COUNT, orderBy: { username: "asc" } });
+    }
+
+    async update(id: bigint, update: IgSourceUpdate): Promise<IgSourceWithCount> {
+        try {
+            return await prisma.$transaction(async (tx) => {
+                // Locked so a sync finishing now cannot change the row between the read and the write.
+                await tx.$queryRaw`SELECT id FROM ig_sources WHERE id = ${id} FOR UPDATE`;
+                const current = await tx.igSource.findUnique({ where: { id } });
+                if (!current) throw new NotFoundError(`IG source not found: id=${id}`);
+
+                if (update.username !== undefined) {
+                    // The unique index is case sensitive, Instagram is not.
+                    const other = await tx.igSource.findFirst({
+                        where: { id: { not: id }, username: { equals: update.username.replace(/_/g, "\\_"), mode: "insensitive" } }
+                    });
+                    if (other) throw usernameTaken(update.username);
+                }
+                return tx.igSource.update({ where: { id }, data: igSourceChanges(current, update), include: WITH_COUNT });
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+                throw usernameTaken(update.username);
+            }
+            throw error;
+        }
+    }
+}
+
+function usernameTaken(username: string | undefined) {
+    return new ConflictError(`@${username} is already an IG source`, { code: "ig_username_taken" });
+}
