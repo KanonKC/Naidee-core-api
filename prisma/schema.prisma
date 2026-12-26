@@ -85,8 +85,9 @@ model IngestionRun {
   @@map("ingestion_runs")
 }
 
-/// Physical location an event happens at. Phase 2 matches on name_normalized only —
-/// fuzzy matching is a later phase, so "BACC" and "หอศิลป์กรุงเทพ" are two rows for now.
+/// Physical location an event happens at. Ingestion resolves a name to a venue by
+/// name_normalized, then venue_aliases, then by radius: a geocoded point inside a
+/// venue's radius is that venue. Only then is a new row created.
 model Venue {
   id                BigInt         @id @default(autoincrement())
   name              String
@@ -101,14 +102,56 @@ model Venue {
   /// e.g. "river-city.png". Filename only (no URL) so the asset host can change
   /// without a data migration. NULL = default pin.
   marker_icon       String?
+  /// Size of the place in metres. A location geocoded within it belongs to this venue.
+  /// NULL = the VENUE_DEFAULT_RADIUS_M setting. A venue with its own radius is a main
+  /// venue: the merge script never folds it into another one.
+  radius_m          Int?
   /// When Ingestion last matched this venue to nearby rail stations (venue_transit).
   /// NULL = still owed a pass: a new venue, moved coordinates, or a station refresh.
   transit_tagged_at DateTime?      @db.Timestamptz(6)
   created_at        DateTime       @default(now()) @db.Timestamptz(6)
   events            Event[]
   transit           VenueTransit[]
+  aliases           VenueAlias[]
 
   @@map("venues")
+}
+
+/// Another name for a venue: one it was merged from, renamed from, or matched to by
+/// radius. Looked up right after venues.name_normalized, so the name is neither
+/// geocoded again nor turned into a new venue.
+model VenueAlias {
+  id              BigInt   @id @default(autoincrement())
+  venue_id        BigInt
+  name            String
+  /// Same normalisation as venues.name_normalized.
+  name_normalized String   @unique
+  /// Set when the name is a place inside the venue, such as a cinema in a mall. Fills
+  /// events.address_detail when the post gives none.
+  detail_text     String?
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  venue           Venue    @relation(fields: [venue_id], references: [id], onDelete: Cascade)
+
+  @@index([venue_id], map: "idx_venue_aliases_venue")
+  @@map("venue_aliases")
+}
+
+/// One row per venue folded into another, with what it takes to undo it. No foreign
+/// keys: the record outlives both venues.
+model VenueMerge {
+  id              BigInt    @id @default(autoincrement())
+  source_venue_id BigInt
+  source_name     String
+  target_venue_id BigInt
+  /// { venue, aliases, event_ids, detail_event_ids } as they were before the merge.
+  snapshot        Json      @db.JsonB
+  /// Admin email, or "script".
+  actor           String?
+  merged_at       DateTime  @default(now()) @db.Timestamptz(6)
+  undone_at       DateTime? @db.Timestamptz(6)
+
+  @@index([target_venue_id], map: "idx_venue_merges_target")
+  @@map("venue_merges")
 }
 
 /// One structured event extracted from one raw post. UNIQUE(raw_post_id) is what

@@ -323,6 +323,16 @@ export const CONFIG_KEYS: ConfigKey[] = [
             note: "Nominatim สาธารณะจำกัด 1 ครั้งต่อวินาที ตั้งต่ำกว่า 1s ได้เฉพาะเมื่อใช้ server ของเราเอง",
             used_in: [inIngestion("Process", "providers/geocode/geocode.go")],
             schema: duration
+        },
+        {
+            key: "VENUE_DEFAULT_RADIUS_M",
+            label: "รัศมีเริ่มต้นของสถานที่",
+            type: "number",
+            unit: "เมตร",
+            description: "พิกัดใหม่ที่อยู่ห่างจากสถานที่เดิมไม่เกินระยะนี้จะนับเป็นสถานที่เดียวกัน ใช้กับสถานที่ที่ไม่ได้ตั้งรัศมีเองในหน้า Venues",
+            note: "ตั้งได้ 0 ถึง 500 แนะนำไม่ให้ถึง 15 เพราะมีสถานที่คนละแห่งที่อยู่ห่างกันแค่นั้น มีผลกับโพสต์ที่ประมวลผลหลังจากนี้ ไม่รวมสถานที่เดิมย้อนหลัง",
+            used_in: [inIngestion("Process", "services/processing/venue.go"), inCore("หน้า Venues และสคริปต์รวมสถานที่", "services/venues.service.ts")],
+            schema: wholeNumber(0, 500)
         }
     ]),
 

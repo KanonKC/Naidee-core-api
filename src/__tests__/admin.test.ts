@@ -35,7 +35,7 @@ test("catalog matches what Ingestion-Service accepts", () => {
             "FILTER_PROVIDER", "TYPESAFE_API_KEY", "TYPESAFE_BASE_URL",
             "FILTER_JEV_MODEL", "FILTER_JEV_THRESHOLD", "FILTER_JEV_CONCURRENCY", "FILTER_JEV_REQUEST_TIMEOUT", "FILTER_JEV_MAX_RETRIES",
             "BATCH_POLL_INTERVAL", "BATCH_POLL_TIMEOUT",
-            "GEOCODE_BASE_URL", "GEOCODE_USER_AGENT", "GEOCODE_MIN_INTERVAL",
+            "GEOCODE_BASE_URL", "GEOCODE_USER_AGENT", "GEOCODE_MIN_INTERVAL", "VENUE_DEFAULT_RADIUS_M",
             "TRANSIT_OVERPASS_URL", "TRANSIT_STATION_REFRESH_INTERVAL", "OSRM_BASE_URL",
             "TRANSIT_MAX_WALK_MIN", "TRANSIT_STATIONS_PER_VENUE", "TRANSIT_VENUE_BATCH",
             "CRON_SCHEDULE", "FILTER_CRON_SCHEDULE", "PROCESSING_CRON_SCHEDULE", "WORKER_CONCURRENCY",
@@ -65,6 +65,8 @@ test("value validation", () => {
     const check = (k: string, v: string) => findConfigKey(k)!.schema.safeParse(v).success;
     assert.ok(check("VENUE_ICON_SIZE_PX", "32"));
     for (const bad of ["15", "129", "32.5", "32px", ""]) assert.ok(!check("VENUE_ICON_SIZE_PX", bad), bad);
+    assert.ok(check("VENUE_DEFAULT_RADIUS_M", "10"));
+    assert.ok(!check("VENUE_DEFAULT_RADIUS_M", "501"));
     assert.ok(check("IG_API_VERSION", "v25.0"));
     assert.ok(!check("IG_API_VERSION", "25"));
     assert.ok(check("BATCH_POLL_TIMEOUT", "2h"));

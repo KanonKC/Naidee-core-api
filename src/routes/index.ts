@@ -13,7 +13,10 @@ router.get("/events", (req, res, next) => eventsController.list(req, res, next))
 router.get("/events/:id", (req, res, next) => eventsController.getById(req, res, next));
 router.get("/map-config", getMapConfig);
 
+router.get("/admin/venues", authenticateAdmin, (req, res, next) => venuesController.list(req, res, next));
 router.patch("/admin/venues", authenticateAdmin, (req, res, next) => venuesController.bulkUpdate(req, res, next));
+router.post("/admin/venues/merge", authenticateAdmin, (req, res, next) => venuesController.merge(req, res, next));
+router.delete("/admin/venues/:id/aliases/:aliasId", authenticateAdmin, (req, res, next) => venuesController.removeAlias(req, res, next));
 
 // Admin dashboard. Called only by the website's server (it holds ADMIN_API_KEY
 // and forwards the signed-in admin's email in x-admin-actor).

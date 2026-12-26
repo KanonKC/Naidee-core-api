@@ -29,6 +29,10 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 | GET | `/api/admin/runs/:step/:id/llm-calls` | the run's model calls with request, raw response and parsed result. Query: `result`, `after` (id), `limit` |
 | GET | `/api/admin/posts/:id` | a raw post with its IG payload, event and every model call made for it |
 | GET | `/api/admin/prompts/:hash` | a system prompt version |
+| GET | `/api/admin/venues` | every venue with its radius, event count and other names, plus `default_radius_m` |
+| PATCH | `/api/admin/venues` | edit venues, body `{ "data": [{ "id", "name"?, "name_th"?, "address_text"?, "lat"?, "lng"?, "marker_icon"?, "radius_m"? }] }`. A rename keeps the old name as an alias; a name another venue has is a `409` with that venue in `details` |
+| POST | `/api/admin/venues/merge` | fold venues into one, body `{ "target_id", "source_ids" }`. Events move, the names become aliases, the source rows are deleted and recorded in `venue_merges` |
+| DELETE | `/api/admin/venues/:id/aliases/:aliasId` | forget another name of a venue |
 | GET | `/api/admin/configs` | editable settings with their source (`admin`/`env`/`default`/`unset`), the default behind each one (`env_value`: the env var, or the code default when env has none), and what each is for; secrets masked |
 | PUT | `/api/admin/configs/:key` | set an override, body `{ "value": string }`. Applied at once through Ingestion-Service; a value it rejects is rolled back with `422` |
 | DELETE | `/api/admin/configs/:key` | remove the override so the env value applies |
@@ -82,6 +86,21 @@ Upserts a starter Instagram whitelist into `ig_sources` (Bangkok art/culture ven
 
 The seed reads `DATABASE_URL` from `.env` and refuses to run without it. If it ever exits with that message, seeding silently into the wrong database is what it just prevented — an empty `ig_sources` shows up downstream as an ingestion run with `sources_total = 0`.
 
+## Merging duplicate venues
+
+Ingestion treats a location inside a venue's radius (`venues.radius_m`, or the `VENUE_DEFAULT_RADIUS_M` setting, 10 m) as that venue. That applies to new posts only. `venues:merge` does the same for rows that already exist:
+
+```bash
+npm run venues:merge -- --csv plan.csv                # show and save what would merge
+npm run venues:merge -- --approved plan.csv           # compare with a reviewed plan
+npm run venues:merge -- --approved plan.csv --apply   # merge the reviewed pairs, nothing else
+npm run venues:merge -- --undo 12                     # put one merged venue back
+```
+
+Set the radius of the large venues first (admin Venues page): a venue with its own radius takes in what lies inside it and is never merged away itself. In the container, run `node build/src/scripts/merge-venues.js` with the same options.
+
+The merge reads the admin value of `VENUE_DEFAULT_RADIUS_M`. An env var of that name set only on Ingestion-Service is not visible here.
+
 ## Schema
 
 All defined in [prisma/schema.prisma](prisma/schema.prisma):
@@ -94,6 +113,8 @@ All defined in [prisma/schema.prisma](prisma/schema.prisma):
 | `filter_runs` | audit log of every filter cron run |
 | `processing_runs` | audit log of every processing cron run |
 | `venues` | physical locations events happen at |
+| `venue_aliases` | other names of a venue, from renames, merges and location matches. Ingestion looks a name up here before geocoding it |
+| `venue_merges` | one row per merged venue, with a snapshot to undo it |
 | `events` | one structured event extracted from one raw post |
 | `transit_stations` | Bangkok rail stations (BTS, MRT, ARL, SRT Red, monorails), one row per station per line. Written by Ingestion from OpenStreetMap |
 | `venue_transit` | the nearest stations to each venue (3 by default) with walking minutes, one row per line at an interchange. Written by Ingestion; `venues.transit_tagged_at IS NULL` queues a venue for (re)tagging, and `PATCH /admin/venues` clears it when lat/lng change |
