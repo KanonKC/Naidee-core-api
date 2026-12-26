@@ -384,7 +384,7 @@ export const CONFIG_KEYS: ConfigKey[] = [
             allow_empty: true,
             description: "ที่อยู่ของ OSRM ที่ใช้คำนวณเวลาเดินตามถนนจริง เช่น http://osrm:5000",
             note: `เว้นว่างได้ จะประมาณจากระยะเส้นตรงแทน ${NEW_VENUES_ONLY}`,
-            used_in: [inIngestion("คำนวณเวลาเดิน", "providers/walking/walking.go")],
+            used_in: [inIngestion("คำนวณเวลาเดิน", "providers/walking/walking.go"), inCore("เวลาเดินทางของ Day Trip", "services/travel-time.service.ts")],
             schema: z.union([z.string().trim().length(0), url], "must be empty or a URL starting with http:// or https://")
         },
         {

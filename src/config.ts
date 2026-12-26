@@ -14,7 +14,8 @@ const config: Configurations = {
     ingestionAdminApiKey: process.env.INGESTION_ADMIN_API_KEY || "",
     configEncryptionKey: process.env.CONFIG_ENCRYPTION_KEY || "",
     nearTransitWalkMin: Number(process.env.NEAR_TRANSIT_WALK_MIN) || 10,
-    venueIconSizePx: Number(process.env.VENUE_ICON_SIZE_PX) || 32
+    venueIconSizePx: Number(process.env.VENUE_ICON_SIZE_PX) || 32,
+    osrmBaseUrl: (process.env.OSRM_BASE_URL || "").replace(/\/+$/, "")
 }
 
 export default config;
