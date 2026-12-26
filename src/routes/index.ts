@@ -4,6 +4,7 @@ import { VenuesController } from "@/controllers/venues.controller";
 import { getMapConfig } from "@/controllers/map-config.controller";
 import { authenticateAdmin } from "@/middleware/authenticate-admin";
 import { AdminController } from "@/controllers/admin.controller";
+import { travelMatrix } from "@/controllers/travel.controller";
 
 const router = Router();
 const eventsController = new EventsController();
@@ -33,5 +34,6 @@ router.put("/admin/configs/:key", authenticateAdmin, AdminController.setConfig);
 router.delete("/admin/configs/:key", authenticateAdmin, AdminController.resetConfig);
 router.post("/admin/configs/:key/test", authenticateAdmin, AdminController.testConfig);
 router.post("/admin/configs/:key/reveal", authenticateAdmin, AdminController.revealConfig);
+router.post("/admin/travel/matrix", authenticateAdmin, travelMatrix);
 
 export default router;

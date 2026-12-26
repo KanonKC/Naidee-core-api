@@ -8,10 +8,10 @@ import TLogger, { Layer } from "@/logging/logger";
  * Starts as the env value; read it at the point of use, since it can change
  * while the process runs.
  */
-export const liveConfig = { nearTransitWalkMin: config.nearTransitWalkMin, venueIconSizePx: config.venueIconSizePx };
+export const liveConfig = { nearTransitWalkMin: config.nearTransitWalkMin, venueIconSizePx: config.venueIconSizePx, osrmBaseUrl: config.osrmBaseUrl };
 
 /** Config key to the field it sets. All of them are whole numbers. */
-const FIELDS: Record<string, keyof typeof liveConfig> = {
+const FIELDS: Record<string, "nearTransitWalkMin" | "venueIconSizePx"> = {
     NEAR_TRANSIT_WALK_MIN: "nearTransitWalkMin",
     VENUE_ICON_SIZE_PX: "venueIconSizePx"
 };
@@ -26,13 +26,20 @@ export function envDefault(key: string): { env_source: "env" | "default"; env_va
 
 /** Re-reads the overrides. An unusable row falls back to env. */
 export async function refreshLiveConfig(repository: Pick<AppConfigRepository, "find"> = new AppConfigRepository()): Promise<void> {
-    await Promise.all(
-        Object.entries(FIELDS).map(async ([key, field]) => {
+    await Promise.all([
+        ...Object.entries(FIELDS).map(async ([key, field]) => {
             const row = await repository.find(key);
             const parsed = findConfigKey(key)!.schema.safeParse(row?.value ?? "");
             liveConfig[field] = parsed.success ? Number(parsed.data) : config[field];
-        })
-    );
+        }),
+        // Owned by Ingestion (its walking times), and read here too so Day Trip
+        // walks the same streets. The admin value wins, then core-api's env.
+        (async () => {
+            const row = await repository.find("OSRM_BASE_URL");
+            const parsed = findConfigKey("OSRM_BASE_URL")!.schema.safeParse(row?.value ?? "");
+            liveConfig.osrmBaseUrl = row && parsed.success ? String(parsed.data).replace(/\/+$/, "") : config.osrmBaseUrl;
+        })()
+    ]);
 }
 
 /**

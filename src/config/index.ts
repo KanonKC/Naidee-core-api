@@ -16,4 +16,6 @@ export default interface Configurations {
     nearTransitWalkMin: number;
     /** Height in px of a venue's own icon on the public map. */
     venueIconSizePx: number;
+    /** Self-hosted OSRM for walking times; empty = straight-line estimate. Admin value in app_configs wins. */
+    osrmBaseUrl: string;
 }
