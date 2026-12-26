@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { EventsController } from "@/controllers/events.controller";
 import { VenuesController } from "@/controllers/venues.controller";
+import { IgSourcesController } from "@/controllers/ig-sources.controller";
 import { getMapConfig } from "@/controllers/map-config.controller";
 import { authenticateAdmin } from "@/middleware/authenticate-admin";
 import { AdminController } from "@/controllers/admin.controller";
@@ -8,6 +9,7 @@ import { AdminController } from "@/controllers/admin.controller";
 const router = Router();
 const eventsController = new EventsController();
 const venuesController = new VenuesController();
+const igSourcesController = new IgSourcesController();
 
 router.get("/events", (req, res, next) => eventsController.list(req, res, next));
 router.get("/events/:id", (req, res, next) => eventsController.getById(req, res, next));
@@ -17,6 +19,9 @@ router.get("/admin/venues", authenticateAdmin, (req, res, next) => venuesControl
 router.patch("/admin/venues", authenticateAdmin, (req, res, next) => venuesController.bulkUpdate(req, res, next));
 router.post("/admin/venues/merge", authenticateAdmin, (req, res, next) => venuesController.merge(req, res, next));
 router.delete("/admin/venues/:id/aliases/:aliasId", authenticateAdmin, (req, res, next) => venuesController.removeAlias(req, res, next));
+
+router.get("/admin/ig-sources", authenticateAdmin, (req, res, next) => igSourcesController.list(req, res, next));
+router.patch("/admin/ig-sources/:id", authenticateAdmin, (req, res, next) => igSourcesController.update(req, res, next));
 
 // Admin dashboard. Called only by the website's server (it holds ADMIN_API_KEY
 // and forwards the signed-in admin's email in x-admin-actor).
