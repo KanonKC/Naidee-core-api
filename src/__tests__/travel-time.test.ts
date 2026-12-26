@@ -78,7 +78,7 @@ test("a long walk becomes a rail trip, a short one stays a walk", async () => {
     assert.equal(far.mode, "rail");
     assert.ok(far.minutes < far.walk_min, `rail ${far.minutes} should beat walking ${far.walk_min}`);
     assert.equal(far.rail!.legs[0].from.name, "National Stadium");
-    assert.equal(far.rail!.legs.at(-1)!.to.name, "Phloen Chit");
+    assert.equal(far.rail!.legs[far.rail!.legs.length - 1].to.name, "Phloen Chit");
     assert.equal(far.minutes, far.rail!.walk_to_station_min + far.rail!.ride_min + far.rail!.walk_from_station_min);
     assert.ok(far.rail!.ride_min >= BOARDING_MIN);
 

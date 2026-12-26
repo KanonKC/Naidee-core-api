@@ -1,7 +1,7 @@
 import { prisma } from "@/libs/prisma";
 import { Prisma } from "../../generated/prisma/client";
 import { ConflictError, NotFoundError } from "@/errors";
-import type { IgSourceUpdate } from "@/schemas/ig-source.schema";
+import type { IgSourceCreate, IgSourceUpdate } from "@/schemas/ig-source.schema";
 
 const WITH_COUNT = { _count: { select: { raw_posts: true } } } as const;
 
@@ -28,6 +28,17 @@ export class IgSourcesRepository {
         return prisma.igSource.findMany({ include: WITH_COUNT, orderBy: { username: "asc" } });
     }
 
+    async create(source: IgSourceCreate): Promise<IgSourceWithCount> {
+        try {
+            return await prisma.$transaction(async (tx) => {
+                await assertUsernameFree(tx, source.username);
+                return tx.igSource.create({ data: source, include: WITH_COUNT });
+            });
+        } catch (error) {
+            throw asUsernameTaken(error, source.username);
+        }
+    }
+
     async update(id: bigint, update: IgSourceUpdate): Promise<IgSourceWithCount> {
         try {
             return await prisma.$transaction(async (tx) => {
@@ -36,22 +47,26 @@ export class IgSourcesRepository {
                 const current = await tx.igSource.findUnique({ where: { id } });
                 if (!current) throw new NotFoundError(`IG source not found: id=${id}`);
 
-                if (update.username !== undefined) {
-                    // The unique index is case sensitive, Instagram is not.
-                    const other = await tx.igSource.findFirst({
-                        where: { id: { not: id }, username: { equals: update.username.replace(/_/g, "\\_"), mode: "insensitive" } }
-                    });
-                    if (other) throw usernameTaken(update.username);
-                }
+                if (update.username !== undefined) await assertUsernameFree(tx, update.username, id);
                 return tx.igSource.update({ where: { id }, data: igSourceChanges(current, update), include: WITH_COUNT });
             });
         } catch (error) {
-            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-                throw usernameTaken(update.username);
-            }
-            throw error;
+            throw asUsernameTaken(error, update.username);
         }
     }
+}
+
+/** The unique index is case sensitive, Instagram is not. */
+async function assertUsernameFree(tx: Prisma.TransactionClient, username: string, selfId?: bigint): Promise<void> {
+    const other = await tx.igSource.findFirst({
+        where: { id: { not: selfId }, username: { equals: username.replace(/_/g, "\\_"), mode: "insensitive" } }
+    });
+    if (other) throw usernameTaken(username);
+}
+
+/** Two saves of the same username at once: the index refuses the second. */
+function asUsernameTaken(error: unknown, username: string | undefined): unknown {
+    return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" ? usernameTaken(username) : error;
 }
 
 function usernameTaken(username: string | undefined) {

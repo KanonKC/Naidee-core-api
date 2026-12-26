@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { igSourceChanges, type IgSourceWithCount } from "@/repositories/ig-sources.repository";
 import { IgSourcesService } from "@/services/ig-sources.service";
-import { igSourceUpdateSchema, type IgSourceUpdate } from "@/schemas/ig-source.schema";
+import { igSourceUpdateSchema, type IgSourceCreate, type IgSourceUpdate } from "@/schemas/ig-source.schema";
 
 const now = new Date("2026-12-27T00:00:00Z");
 
@@ -33,6 +33,7 @@ test("update rejects sync state and bad ids before touching the database", async
     };
     const service = new IgSourcesService({
         list: async () => [row],
+        create: async () => row,
         update: async (id, update) => (calls.push([id, update]), row)
     });
     await assert.rejects(service.update("7", {}), /At least one/);
@@ -45,4 +46,27 @@ test("update rejects sync state and bad ids before touching the database", async
     assert.equal(updated.id, "7");
     assert.equal(updated.post_count, 3);
     assert.ok(!("_count" in updated));
+});
+
+test("create needs a username, defaults to active and refuses sync state", async () => {
+    const created: IgSourceCreate[] = [];
+    const service = new IgSourcesService({
+        list: async () => [],
+        create: async (source) => {
+            created.push(source);
+            return {
+                id: BigInt(8), username: source.username, display_name: source.display_name ?? null, is_active: source.is_active, last_synced_at: null,
+                last_error: null, consecutive_failures: 0, created_at: now, updated_at: now, _count: { raw_posts: 0 }
+            };
+        },
+        update: async () => assert.fail("must not update")
+    });
+    await assert.rejects(service.create({ display_name: "A" }), /username is required/);
+    await assert.rejects(service.create({ username: "a b" }), /a-z, 0-9/);
+    await assert.rejects(service.create({ username: "a", consecutive_failures: 3 }), /consecutive_failures/);
+    assert.equal(created.length, 0);
+
+    const source = await service.create({ username: "@Museum.Siam" });
+    assert.deepEqual(created, [{ username: "museum.siam", is_active: true }]);
+    assert.equal(source.id, "8");
 });
