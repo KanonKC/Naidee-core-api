@@ -15,6 +15,12 @@ Starts an Express server on `PORT` (default `8091`), CORS-restricted to `FRONTEN
 | GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `categories` (comma-separated, matches any), `near_transit=true` (venue has a rail station within `NEAR_TRANSIT_WALK_MIN` walking minutes, default 10). Each venue carries `nearest_station: { name, name_th, line, walk_min } \| null` and `near_transit: boolean` |
 | GET | `/api/events/:id` | one event's detail, including its raw post's caption/permalink/media. Its venue also carries `nearby_stations`: every stored station within `NEAR_TRANSIT_WALK_MIN`, closest first, same shape as `nearest_station`, one entry per line at an interchange |
 | GET | `/api/map-config` | display settings for the public map: `{ venue_icon_size_px }` (`VENUE_ICON_SIZE_PX`, default 32). Nothing else from the config store is public |
+| POST | `/api/day-trips/plan` | Day Trip Plan A, nothing saved. Body: `{ date: "YYYY-MM-DD", start: { lat, lng, label? }, start_time: "HH:MM", end?: { lat, lng, label? } (missing = back to start), end_time?: "HH:MM", stops: [{ event_id, stay_min? }] (1 to 10), order?: "optimize" \| "as_given" }`. Returns the timeline (arrive, wait, leave, travel leg per stop), `dropped` stops with a reason, and Thai `warnings` (late, no meal stop, long walk). See "Day Trip" below |
+| GET | `/api/day-trips/substitutes/:eventId?date=&exclude=` | events to go to instead on that day: same venue first, then similar category/tags within 8 km |
+| POST | `/api/day-trips/alternatives` | Plan B and C, body `{ input, unavailable_event_ids }`: other stops stay, each unavailable one is swapped for its best (B) or next best (C) substitute |
+| POST | `/api/day-trips` | save, body `{ title?, input }`. Returns `share_token` and, only this once, `edit_token` |
+| GET | `/api/day-trips/:token` | a saved trip, for the share link |
+| PUT / DELETE | `/api/day-trips/:token` | change or delete it, header `x-edit-token` |
 
 ### Admin API
 
@@ -47,6 +53,16 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 Admin settings live in `app_configs` and are read by Ingestion-Service ahead of its env vars. Secrets are AES-256-GCM encrypted with `CONFIG_ENCRYPTION_KEY`, which both services must share. The editable keys are listed in `src/admin/config-keys.ts` and must match Ingestion-Service's `internal/config/overrides.go`, except the ones core-api reads itself (`owner: "core-api"`, now `NEAR_TRANSIT_WALK_MIN` and `VENUE_ICON_SIZE_PX`), which `src/libs/live-config.ts` applies here. Env secrets are only visible to Ingestion-Service, so revealing a default asks it for the value encrypted with the same key.
 
 Admin env vars: `INGESTION_BASE_URL` (internal URL of Ingestion-Service, `http://naidee-ingestion-service:8082` on the shared `naidee-network`), `INGESTION_ADMIN_API_KEY` (its `ADMIN_API_KEY`), `CONFIG_ENCRYPTION_KEY` (`openssl rand -base64 32`).
+
+## Day Trip
+
+All planning runs here (Kanon's decision). No login: a saved trip is a row in `day_trips`, readable by its random `share_token`; the edit token is kept only as a sha256 hash.
+
+- **Time window per stop** comes from the event alone (no venue opening hours): its start/end time of day on the trip date, in Bangkok time. Unknown times = any time that day. A one-day event of 3 hours or less with a start time is a show: the default stay is all of it, arriving after the start gives a warning, and without an end you must arrive within 30 min. Anything else defaults to 60 min, adjustable per stop.
+- **Order**: a DP over (visited set, last stop) that fits the most stops, then gets back earliest. Waiting for a stop to open is allowed. `as_given` keeps the user's order and leaves out what does not fit.
+- **Travel** from `TravelTimeService`: walking (OSRM or straight line) or BTS/MRT when that saves 5 min or more.
+- **No meal warning** when at least an hour of 11:00 to 14:00 or 17:00 to 20:00 is on the trip and no stop looks like food (category `market`, or food words in the title or tags).
+- Public endpoints are rate limited in memory per caller (`cf-connecting-ip`, then `x-forwarded-for`): planning 30 a minute, saving 60 an hour.
 
 ## Why schema ownership lives here
 
@@ -123,6 +139,7 @@ All defined in [prisma/schema.prisma](prisma/schema.prisma):
 | `transit_stations` | Bangkok rail stations (BTS, MRT, ARL, SRT Red, monorails), one row per station per line. Written by Ingestion from OpenStreetMap |
 | `venue_transit` | the nearest stations to each venue (3 by default) with walking minutes, one row per line at an interchange. Written by Ingestion; `venues.transit_tagged_at IS NULL` queues a venue for (re)tagging, and `PATCH /admin/venues` clears it when lat/lng change |
 | `transit_links` | how the rail network joins up, for route planning: `ride` = neighbouring stations on one line (from the OSM route order), `transfer` = stations on two lines within 400 m. Each pair stored once, read as two-way. Rewritten by Ingestion with every station refresh |
+| `day_trips` | saved Day Trips: `share_token` (public link), `edit_token_hash`, `trip_date`, the request (`input`) and the plan made when saved (`plan`) |
 
 `ig_raw_posts.raw_payload` keeps the untouched JSON node. When the schema grows a field we do not map today, it can be backfilled from there without re-hitting the Instagram API.
 

@@ -62,10 +62,16 @@ class ConflictError extends TError {
     }
 }
 
+class TooManyRequestsError extends TError {
+    constructor(message?: string) {
+        super({ message: message ?? "Too Many Requests", status: 429 })
+    }
+}
+
 class UnprocessableEntityError extends TError {
     constructor(message?: string) {
         super({ message: message ?? "Unprocessable Entity", status: 422 })
     }
 }
 
-export { ConflictError, UnprocessableEntityError, TError, ForbiddenError, NotFoundError, BadRequestError, InternalServerError, UnauthorizedError, BadGatewayError }
+export { TooManyRequestsError, ConflictError, UnprocessableEntityError, TError, ForbiddenError, NotFoundError, BadRequestError, InternalServerError, UnauthorizedError, BadGatewayError }

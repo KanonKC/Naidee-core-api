@@ -6,6 +6,8 @@ import { getMapConfig } from "@/controllers/map-config.controller";
 import { authenticateAdmin } from "@/middleware/authenticate-admin";
 import { AdminController } from "@/controllers/admin.controller";
 import { travelMatrix } from "@/controllers/travel.controller";
+import { DayTripsController } from "@/controllers/day-trips.controller";
+import { rateLimit } from "@/middleware/rate-limit";
 
 const router = Router();
 const eventsController = new EventsController();
@@ -15,6 +17,17 @@ const igSourcesController = new IgSourcesController();
 router.get("/events", (req, res, next) => eventsController.list(req, res, next));
 router.get("/events/:id", (req, res, next) => eventsController.getById(req, res, next));
 router.get("/map-config", getMapConfig);
+
+// Day Trip: public, no login. Planning calls OSRM, so it is limited per caller.
+const planLimit = rateLimit({ windowMs: 60_000, max: 30 });
+const saveLimit = rateLimit({ windowMs: 60 * 60_000, max: 60 });
+router.post("/day-trips/plan", planLimit, DayTripsController.plan);
+router.post("/day-trips/alternatives", planLimit, DayTripsController.alternatives);
+router.get("/day-trips/substitutes/:eventId", planLimit, DayTripsController.substitutes);
+router.post("/day-trips", saveLimit, DayTripsController.save);
+router.get("/day-trips/:token", DayTripsController.get);
+router.put("/day-trips/:token", saveLimit, DayTripsController.update);
+router.delete("/day-trips/:token", saveLimit, DayTripsController.remove);
 
 router.get("/admin/venues", authenticateAdmin, (req, res, next) => venuesController.list(req, res, next));
 router.patch("/admin/venues", authenticateAdmin, (req, res, next) => venuesController.bulkUpdate(req, res, next));
