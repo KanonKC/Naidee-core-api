@@ -10,17 +10,28 @@ export function normalizeIgUsername(value: string): string {
         .toLowerCase();
 }
 
+// Ingestion puts the username into a Graph API field expression as is,
+// so nothing outside Instagram's own character set may be stored.
+const username = z
+    .string("username is required")
+    .max(255)
+    .transform(normalizeIgUsername)
+    .pipe(z.string().regex(/^[a-z0-9._]{1,30}$/, "username may only have a-z, 0-9, dots and underscores, up to 30 characters"));
+
+const displayName = z.string().trim().min(1).max(255).nullable();
+
+export const igSourceCreateSchema = z
+    .object({
+        username,
+        display_name: displayName.optional(),
+        is_active: z.boolean().default(true)
+    })
+    .strict();
+
 export const igSourceUpdateSchema = z
     .object({
-        // Ingestion puts the username into a Graph API field expression as is,
-        // so nothing outside Instagram's own character set may be stored.
-        username: z
-            .string()
-            .max(255)
-            .transform(normalizeIgUsername)
-            .pipe(z.string().regex(/^[a-z0-9._]{1,30}$/, "username may only have a-z, 0-9, dots and underscores, up to 30 characters"))
-            .optional(),
-        display_name: z.string().trim().min(1).max(255).nullable().optional(),
+        username: username.optional(),
+        display_name: displayName.optional(),
         is_active: z.boolean().optional()
     })
     .strict()
@@ -28,4 +39,5 @@ export const igSourceUpdateSchema = z
         message: "At least one of username, display_name, is_active must be provided"
     });
 
+export type IgSourceCreate = z.infer<typeof igSourceCreateSchema>;
 export type IgSourceUpdate = z.infer<typeof igSourceUpdateSchema>;

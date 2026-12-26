@@ -14,6 +14,17 @@ export class IgSourcesController {
         }
     }
 
+    async create(req: Request, res: Response, next: NextFunction) {
+        logger.setContext("igSources.create", { silent: true });
+        try {
+            const source = await service.create(req.body);
+            logger.info({ message: "IG source added", data: { id: source.id, username: source.username, actor: req.header("x-admin-actor")?.slice(0, 320) } });
+            res.status(201).json({ data: source });
+        } catch (error) {
+            next(error);
+        }
+    }
+
     async update(req: Request, res: Response, next: NextFunction) {
         logger.setContext("igSources.update", { silent: true });
         try {

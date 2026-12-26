@@ -34,6 +34,7 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 | POST | `/api/admin/venues/merge` | fold venues into one, body `{ "target_id", "source_ids" }`. Events move, the names become aliases, the source rows are deleted and recorded in `venue_merges` |
 | DELETE | `/api/admin/venues/:id/aliases/:aliasId` | forget another name of a venue |
 | GET | `/api/admin/ig-sources` | every row of `ig_sources` with its sync state, plus `post_count` |
+| POST | `/api/admin/ig-sources` | add a source, body `{ "username", "display_name"?, "is_active"? }` (`is_active` defaults to true). `201`, or `409` when the username is already a source. Whether the account exists on Instagram only shows at the next ingestion run |
 | PATCH | `/api/admin/ig-sources/:id` | edit a source, body `{ "username"?, "display_name"?, "is_active"? }`. Sync state is written by Ingestion only, except that turning a source on or changing its username clears `last_error` and `consecutive_failures`. A username another source has is a `409` |
 | GET | `/api/admin/configs` | editable settings with their source (`admin`/`env`/`default`/`unset`), the default behind each one (`env_value`: the env var, or the code default when env has none), and what each is for; secrets masked |
 | PUT | `/api/admin/configs/:key` | set an override, body `{ "value": string }`. Applied at once through Ingestion-Service; a value it rejects is rolled back with `422` |

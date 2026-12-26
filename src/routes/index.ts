@@ -22,6 +22,7 @@ router.post("/admin/venues/merge", authenticateAdmin, (req, res, next) => venues
 router.delete("/admin/venues/:id/aliases/:aliasId", authenticateAdmin, (req, res, next) => venuesController.removeAlias(req, res, next));
 
 router.get("/admin/ig-sources", authenticateAdmin, (req, res, next) => igSourcesController.list(req, res, next));
+router.post("/admin/ig-sources", authenticateAdmin, (req, res, next) => igSourcesController.create(req, res, next));
 router.patch("/admin/ig-sources/:id", authenticateAdmin, (req, res, next) => igSourcesController.update(req, res, next));
 
 // Admin dashboard. Called only by the website's server (it holds ADMIN_API_KEY
