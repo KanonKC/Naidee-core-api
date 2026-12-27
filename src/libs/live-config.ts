@@ -8,7 +8,17 @@ import TLogger, { Layer } from "@/logging/logger";
  * Starts as the env value; read it at the point of use, since it can change
  * while the process runs.
  */
-export const liveConfig = { nearTransitWalkMin: config.nearTransitWalkMin, venueIconSizePx: config.venueIconSizePx, osrmBaseUrl: config.osrmBaseUrl };
+export const liveConfig = {
+    nearTransitWalkMin: config.nearTransitWalkMin,
+    venueIconSizePx: config.venueIconSizePx,
+    osrmBaseUrl: config.osrmBaseUrl,
+    dayTripEnabled: config.dayTripEnabled
+};
+
+/** On/off switches: config key to field. */
+const FLAGS: Record<string, "dayTripEnabled"> = {
+    DAY_TRIP_ENABLED: "dayTripEnabled"
+};
 
 /** Config key to the field it sets. All of them are whole numbers. */
 const FIELDS: Record<string, "nearTransitWalkMin" | "venueIconSizePx"> = {
@@ -19,7 +29,7 @@ const REFRESH_MS = 60_000;
 
 /** What a core-api key falls back to without an admin value. */
 export function envDefault(key: string): { env_source: "env" | "default"; env_value: string } | null {
-    const field = FIELDS[key];
+    const field = FIELDS[key] ?? FLAGS[key];
     if (!field) return null;
     return { env_source: process.env[key] ? "env" : "default", env_value: String(config[field]) };
 }
@@ -31,6 +41,11 @@ export async function refreshLiveConfig(repository: Pick<AppConfigRepository, "f
             const row = await repository.find(key);
             const parsed = findConfigKey(key)!.schema.safeParse(row?.value ?? "");
             liveConfig[field] = parsed.success ? Number(parsed.data) : config[field];
+        }),
+        ...Object.entries(FLAGS).map(async ([key, field]) => {
+            const row = await repository.find(key);
+            const parsed = findConfigKey(key)!.schema.safeParse(row?.value ?? "");
+            liveConfig[field] = row && parsed.success ? parsed.data.trim().toLowerCase() === "true" : config[field];
         }),
         // Owned by Ingestion (its walking times), and read here too so Day Trip
         // walks the same streets. The admin value wins, then core-api's env.

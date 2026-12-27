@@ -6,6 +6,7 @@ import winston from "@/libs/winston";
 import { encryptValue } from "@/libs/secret-box";
 import { liveConfig } from "@/libs/live-config";
 import { getMapConfig } from "@/controllers/map-config.controller";
+import { requireDayTrip } from "@/middleware/day-trip-enabled";
 import { AdminConfigService } from "@/services/admin-config.service";
 import { AppConfigRepository, StoredConfig } from "@/repositories/app-config.repository";
 
@@ -157,14 +158,38 @@ test("the public map config follows the admin icon size and exposes nothing else
         getMapConfig({} as never, { json: (value: unknown) => void (body = value) } as never);
         return body;
     };
-    assert.deepEqual(read(), { data: { venue_icon_size_px: config.venueIconSizePx } });
+    assert.deepEqual(read(), { data: { venue_icon_size_px: config.venueIconSizePx, day_trip_enabled: true } });
 
     assert.equal((await service.set("VENUE_ICON_SIZE_PX", { value: "48" }, ACTOR)).state, "applied");
-    assert.deepEqual(read(), { data: { venue_icon_size_px: 48 } });
+    assert.deepEqual(read(), { data: { venue_icon_size_px: 48, day_trip_enabled: true } });
     assert.equal(liveConfig.nearTransitWalkMin, config.nearTransitWalkMin);
 
     await service.reset("VENUE_ICON_SIZE_PX", ACTOR);
-    assert.deepEqual(read(), { data: { venue_icon_size_px: config.venueIconSizePx } });
+    assert.deepEqual(read(), { data: { venue_icon_size_px: config.venueIconSizePx, day_trip_enabled: true } });
+});
+
+test("an admin turns Day Trip off and on: the public config and the API follow", async () => {
+    const read = () => {
+        let body: { data: { day_trip_enabled: boolean } } | undefined;
+        getMapConfig({} as never, { json: (value: never) => void (body = value) } as never);
+        return body!.data.day_trip_enabled;
+    };
+    const gate = () => {
+        let passed: unknown = "not called";
+        requireDayTrip({} as never, {} as never, (error?: unknown) => void (passed = error ?? null));
+        return passed;
+    };
+    assert.equal(read(), true);
+    assert.equal(gate(), null);
+
+    assert.equal((await service.set("DAY_TRIP_ENABLED", { value: "false" }, ACTOR)).state, "applied");
+    assert.equal(read(), false);
+    assert.equal((gate() as { status: number }).status, 503);
+
+    await assert.rejects(service.set("DAY_TRIP_ENABLED", { value: "maybe" }, ACTOR));
+    await service.reset("DAY_TRIP_ENABLED", ACTOR);
+    assert.equal(read(), true);
+    assert.equal(gate(), null);
 });
 
 test("a change Ingestion-Service rejects is rolled back", async () => {

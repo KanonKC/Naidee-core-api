@@ -6,5 +6,5 @@ import { liveConfig } from "@/libs/live-config";
  * field by hand and never return the config store itself.
  */
 export function getMapConfig(_req: Request, res: Response) {
-    res.json({ data: { venue_icon_size_px: liveConfig.venueIconSizePx } });
+    res.json({ data: { venue_icon_size_px: liveConfig.venueIconSizePx, day_trip_enabled: liveConfig.dayTripEnabled } });
 }
