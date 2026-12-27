@@ -1,15 +1,17 @@
 import { prisma } from "@/libs/prisma";
+import { FOOD_PLACE_TO_REVIEW, PUBLIC_FOOD_PLACE } from "@/repositories/food-places.repository";
 
 /** The three stages Run all goes through, in order. */
 export type PipelineStep = "ingestion" | "filter" | "processing";
 export const PIPELINE_STEPS: PipelineStep[] = ["ingestion", "filter", "processing"];
 
 /**
- * Every job with a run history. transit (station refresh) and walking (venue to
- * station walking times) stand alone and are never part of Run all.
+ * Every job with a run history. transit (station refresh), walking (venue to
+ * station walking times) and food (the food map, from fetching posts to pins)
+ * stand alone and are never part of Run all.
  */
-export type Step = PipelineStep | "transit" | "walking";
-export const STEPS: Step[] = [...PIPELINE_STEPS, "transit", "walking"];
+export type Step = PipelineStep | "transit" | "walking" | "food";
+export const STEPS: Step[] = [...PIPELINE_STEPS, "transit", "walking", "food"];
 
 /** Statuses that mean the run has not finished yet, per step. */
 export const OPEN_STATUSES: Record<Step, string[]> = {
@@ -17,7 +19,8 @@ export const OPEN_STATUSES: Record<Step, string[]> = {
     filter: ["submitted", "polling"],
     processing: ["submitted", "polling"],
     transit: ["running"],
-    walking: ["running"]
+    walking: ["running"],
+    food: ["running", "polling"]
 };
 
 export interface RunRow {
@@ -59,7 +62,8 @@ const COUNTERS: Record<Step, string[]> = {
     filter: ["posts_submitted", "posts_succeeded", "posts_failed", "events_found"],
     processing: ["posts_submitted", "posts_succeeded", "posts_failed", "events_geocoded"],
     transit: ["stations_fetched"],
-    walking: ["venues_updated", "venues_failed", "venues_with_station"]
+    walking: ["venues_updated", "venues_failed", "venues_with_station"],
+    food: ["posts_fetched", "posts_new", "posts_submitted", "posts_succeeded", "posts_failed", "places_new", "places_geocoded", "places_not_found"]
 };
 
 function toRow(step: Step, run: AnyRun): RunRow {
@@ -92,6 +96,8 @@ function delegate(step: Step) {
             return prisma.transitRun as unknown as RunDelegate;
         case "walking":
             return prisma.walkingRun as unknown as RunDelegate;
+        case "food":
+            return prisma.foodRun as unknown as RunDelegate;
     }
 }
 
@@ -178,7 +184,7 @@ export class AdminRunsRepository {
 
     async backlog() {
         const [awaitingFilter, awaitingProcessing] = await Promise.all([
-            prisma.igRawPost.count({ where: { is_event: null } }),
+            prisma.igRawPost.count({ where: { is_event: null, source: { kind: "event" } } }),
             prisma.igRawPost.count({ where: { is_event: true, processed_at: null } })
         ]);
         return { awaiting_filter: awaitingFilter, awaiting_processing: awaitingProcessing };
@@ -191,6 +197,17 @@ export class AdminRunsRepository {
             prisma.venue.count({ where: { transit_tagged_at: null, lat: { not: null }, lng: { not: null } } })
         ]);
         return { stations: stations._count._all, refreshed_at: stations._max.refreshed_at, venues_pending: venuesPending };
+    }
+
+    /** What the food job has to work with, and what it left for an admin to look at. */
+    async foodState() {
+        const [sources, awaiting, visible, review] = await Promise.all([
+            prisma.igSource.findMany({ where: { kind: "food", is_active: true }, select: { username: true }, orderBy: { username: "asc" } }),
+            prisma.igRawPost.count({ where: { source: { kind: "food" }, processed_at: null, caption: { not: null }, NOT: { caption: "" } } }),
+            prisma.foodPlace.count({ where: PUBLIC_FOOD_PLACE }),
+            prisma.foodPlace.count({ where: FOOD_PLACE_TO_REVIEW })
+        ]);
+        return { sources: sources.map((source) => source.username), awaiting_posts: awaiting, places_visible: visible, places_to_review: review };
     }
 
     async post(id: bigint) {

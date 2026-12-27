@@ -28,7 +28,7 @@ test("turning on or renaming a source starts a new failure streak", () => {
 test("update rejects sync state and bad ids before touching the database", async () => {
     const calls: [bigint, IgSourceUpdate][] = [];
     const row: IgSourceWithCount = {
-        id: BigInt(7), username: "a", display_name: null, is_active: true, last_synced_at: null, last_error: null,
+        id: BigInt(7), username: "a", display_name: null, kind: "event", is_active: true, last_synced_at: null, last_error: null,
         consecutive_failures: 0, created_at: now, updated_at: now, _count: { raw_posts: 3 }
     };
     const service = new IgSourcesService({
@@ -55,7 +55,7 @@ test("create needs a username, defaults to active and refuses sync state", async
         create: async (source) => {
             created.push(source);
             return {
-                id: BigInt(8), username: source.username, display_name: source.display_name ?? null, is_active: source.is_active, last_synced_at: null,
+                id: BigInt(8), username: source.username, display_name: source.display_name ?? null, kind: source.kind, is_active: source.is_active, last_synced_at: null,
                 last_error: null, consecutive_failures: 0, created_at: now, updated_at: now, _count: { raw_posts: 0 }
             };
         },
@@ -67,6 +67,10 @@ test("create needs a username, defaults to active and refuses sync state", async
     assert.equal(created.length, 0);
 
     const source = await service.create({ username: "@Museum.Siam" });
-    assert.deepEqual(created, [{ username: "museum.siam", is_active: true }]);
+    assert.deepEqual(created, [{ username: "museum.siam", kind: "event", is_active: true }]);
     assert.equal(source.id, "8");
+
+    await service.create({ username: "guinhungry", kind: "food" });
+    assert.equal(created[1].kind, "food");
+    await assert.rejects(service.create({ username: "a", kind: "music" }));
 });

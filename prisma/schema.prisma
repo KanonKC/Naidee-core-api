@@ -16,6 +16,9 @@ model IgSource {
   id                   BigInt      @id @default(autoincrement())
   username             String      @unique
   display_name         String?
+  /// event: posts go through Filter and Processing into events.
+  /// food: posts go through the food job into food_places, and skip the other two.
+  kind                 String      @default("event")
   is_active            Boolean     @default(true)
   last_synced_at       DateTime?   @db.Timestamptz(6)
   last_error           String?
@@ -30,9 +33,9 @@ model IgSource {
 
 /// Raw landing data from the IG Business Discovery API. Not yet normalised into events.
 model IgRawPost {
-  id               BigInt       @id @default(autoincrement())
+  id               BigInt          @id @default(autoincrement())
   source_id        BigInt
-  ig_media_id      String       @unique
+  ig_media_id      String          @unique
   permalink        String
   caption          String?
   /// IMAGE | VIDEO | CAROUSEL_ALBUM
@@ -44,20 +47,21 @@ model IgRawPost {
   /// Ingestion-Service has copied it.
   image_url        String?
   /// Last time copying was tried, so a post that cannot be fetched is not retried every run.
-  image_checked_at DateTime?    @db.Timestamptz(6)
-  posted_at        DateTime     @db.Timestamptz(6)
-  raw_payload      Json         @db.JsonB
-  first_seen_at    DateTime     @default(now()) @db.Timestamptz(6)
-  last_seen_at     DateTime     @default(now()) @db.Timestamptz(6)
+  image_checked_at DateTime?       @db.Timestamptz(6)
+  posted_at        DateTime        @db.Timestamptz(6)
+  raw_payload      Json            @db.JsonB
+  first_seen_at    DateTime        @default(now()) @db.Timestamptz(6)
+  last_seen_at     DateTime        @default(now()) @db.Timestamptz(6)
   /// Marks the post as normalised into an event. NULL means Processing-Service still owes it a pass.
-  processed_at     DateTime?    @db.Timestamptz(6)
+  processed_at     DateTime?       @db.Timestamptz(6)
   /// SHA-256 of the caption. Ingestion resets processed_at when this changes, which queues a reprocess.
   caption_hash     String?
   /// Filter-Service's verdict. NULL means it still owes this post a pass; false means
   /// the post is not about an event and Processing skips it entirely.
   is_event         Boolean?
-  source           IgSource     @relation(fields: [source_id], references: [id], onDelete: Cascade)
+  source           IgSource        @relation(fields: [source_id], references: [id], onDelete: Cascade)
   event            Event?
+  food_places      FoodPlacePost[]
   llm_calls        LlmCallLog[]
 
   @@index([source_id, posted_at(sort: Desc)], map: "idx_ig_raw_posts_source_posted")
@@ -295,12 +299,12 @@ model WalkingRun {
   @@map("walking_runs")
 }
 
-/// Every log line (info and above) of an ingestion, filter, processing, transit or walking run,
+/// Every log line (info and above) of an ingestion, filter, processing, transit, walking or food run,
 /// written by Ingestion-Service for the admin run timeline. run_id points into
-/// the run table named by step; no FK because it spans five tables.
+/// the run table named by step; no FK because it spans six tables.
 model PipelineRunLog {
   id      BigInt   @id @default(autoincrement())
-  /// ingestion | filter | processing | transit | walking
+  /// ingestion | filter | processing | transit | walking | food
   step    String
   run_id  BigInt
   at      DateTime @default(now()) @db.Timestamptz(6)
@@ -320,7 +324,7 @@ model PipelineRunLog {
 /// LLM_LOG_RETENTION_DAYS there.
 model LlmCallLog {
   id            BigInt    @id @default(autoincrement())
-  /// filter | processing
+  /// filter | processing | food
   step          String
   run_id        BigInt
   raw_post_id   BigInt
@@ -356,7 +360,7 @@ model LlmCallLog {
 /// Each system prompt version once, keyed by a hash of its body.
 model LlmPrompt {
   hash       String   @id
-  /// filter | processing
+  /// filter | processing | food
   step       String
   body       String
   created_at DateTime @default(now()) @db.Timestamptz(6)
@@ -398,7 +402,7 @@ model AppConfigAudit {
 /// An interchange such as Siam or Asok is one row per line. Written by Ingestion from
 /// OpenStreetMap (Overpass); Core only reads it.
 model TransitStation {
-  id           BigInt         @id @default(autoincrement())
+  id           BigInt             @id @default(autoincrement())
   /// OSM node id of the station (or of its stop position when the line has no station node).
   osm_id       BigInt
   name         String
@@ -407,10 +411,11 @@ model TransitStation {
   line         String
   lat          Float
   lng          Float
-  refreshed_at DateTime       @default(now()) @db.Timestamptz(6)
+  refreshed_at DateTime           @default(now()) @db.Timestamptz(6)
   venues       VenueTransit[]
-  links_from   TransitLink[]  @relation("TransitLinkFrom")
-  links_to     TransitLink[]  @relation("TransitLinkTo")
+  food_places  FoodPlaceTransit[]
+  links_from   TransitLink[]      @relation("TransitLinkFrom")
+  links_to     TransitLink[]      @relation("TransitLinkTo")
 
   @@unique([osm_id, line], map: "uq_transit_stations_osm_line")
   @@map("transit_stations")
@@ -451,6 +456,116 @@ model TransitLink {
   @@id([from_station_id, to_station_id])
   @@index([to_station_id], map: "idx_transit_links_to")
   @@map("transit_links")
+}
+
+/// One branch of a shop on the food map (/food), read from the posts of a food source.
+/// Kept apart from venues on purpose: a mall is one venue, but every shop in it is
+/// its own place here. Ingestion creates the rows, the admin page corrects them.
+model FoodPlace {
+  id                 BigInt             @id @default(autoincrement())
+  name               String
+  name_th            String?
+  /// The branch as written in the post, such as "Siam Paragon". NULL when the post names none.
+  branch             String?
+  /// Letters and digits of name and branch, lowercased: the key a post's shop is matched on.
+  /// branch_key is "" for a shop named without a branch.
+  name_key           String
+  branch_key         String             @default("")
+  /// The mall, building, soi or street to search for, best first. Never the shop name:
+  /// OpenStreetMap does not know most shops, and finds the wrong place instead.
+  place_queries      String[]           @default([])
+  address_text       String?
+  lat                Float?
+  lng                Float?
+  /// pending (to be geocoded) | found | not_found | no_place (the post does not say where) | manual
+  location_status    String             @default("pending")
+  /// building | street (approximate) | manual. NULL without a pin.
+  location_precision String?
+  /// false is kept but never shown: the map covers Bangkok only for now. NULL = the post does not say.
+  in_bangkok         Boolean?
+  /// bakery | ice_cream | dessert | drinks | cafe | thai | japanese | korean | chinese | western, the main one first.
+  categories         String[]           @default([])
+  price_min          Int?
+  price_max          Int?
+  price_text         String?
+  /// Taken off the map by an admin, such as a shop that has closed.
+  is_hidden          Boolean            @default(false)
+  /// Set by an admin edit. Ingestion never writes to the row's details after that.
+  edited_at          DateTime?          @db.Timestamptz(6)
+  /// Set when the row turned out to be the same shop as another. The row stays, so its
+  /// key keeps leading new posts to the right place.
+  merged_into_id     BigInt?
+  /// Same meaning as venues.transit_tagged_at.
+  transit_tagged_at  DateTime?          @db.Timestamptz(6)
+  created_at         DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime           @default(now()) @db.Timestamptz(6)
+  merged_into        FoodPlace?         @relation("FoodPlaceMerge", fields: [merged_into_id], references: [id], onDelete: Cascade)
+  merged_from        FoodPlace[]        @relation("FoodPlaceMerge")
+  posts              FoodPlacePost[]
+  transit            FoodPlaceTransit[]
+
+  @@unique([name_key, branch_key], map: "uq_food_places_key")
+  @@index([location_status], map: "idx_food_places_location_status")
+  @@index([merged_into_id], map: "idx_food_places_merged_into")
+  @@map("food_places")
+}
+
+/// Which posts talk about which place. A roundup post has many places, and a place
+/// can be in many posts.
+model FoodPlacePost {
+  place_id    BigInt
+  raw_post_id BigInt
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  place       FoodPlace @relation(fields: [place_id], references: [id], onDelete: Cascade)
+  raw_post    IgRawPost @relation(fields: [raw_post_id], references: [id], onDelete: Cascade)
+
+  @@id([place_id, raw_post_id])
+  @@index([raw_post_id], map: "idx_food_place_posts_raw_post")
+  @@map("food_place_posts")
+}
+
+/// VenueTransit for food places.
+model FoodPlaceTransit {
+  place_id   BigInt
+  station_id BigInt
+  walk_min   Int
+  distance_m Int
+  place      FoodPlace      @relation(fields: [place_id], references: [id], onDelete: Cascade)
+  station    TransitStation @relation(fields: [station_id], references: [id], onDelete: Cascade)
+
+  @@id([place_id, station_id])
+  @@index([place_id, walk_min], map: "idx_food_place_transit_place_walk")
+  @@map("food_place_transit")
+}
+
+/// Audit log of every food job: fetch posts, extract shops, geocode, match stations.
+/// Started only from the admin dashboard, never part of Run all.
+model FoodRun {
+  id               BigInt    @id @default(autoincrement())
+  /// Anthropic batch id (msgbatch_...). NULL until the batch is accepted.
+  batch_id         String?
+  started_at       DateTime  @default(now()) @db.Timestamptz(6)
+  finished_at      DateTime? @db.Timestamptz(6)
+  /// running | polling | completed | partial | failed
+  status           String
+  /// How many recent posts per page the run was asked to cover.
+  post_limit       Int
+  posts_fetched    Int       @default(0)
+  posts_new        Int       @default(0)
+  posts_submitted  Int       @default(0)
+  posts_succeeded  Int       @default(0)
+  posts_failed     Int       @default(0)
+  places_new       Int       @default(0)
+  places_geocoded  Int       @default(0)
+  places_not_found Int       @default(0)
+  error            String?
+  /// cron | manual
+  trigger          String    @default("cron")
+  /// Admin email for manual runs (forwarded by core-api as x-admin-actor).
+  triggered_by     String?
+
+  @@index([started_at], map: "idx_food_runs_started_at")
+  @@map("food_runs")
 }
 
 /// A saved Day Trip. No login: anyone with share_token can view it, and only

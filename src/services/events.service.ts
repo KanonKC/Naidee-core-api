@@ -18,9 +18,12 @@ function parseDate(value: string | undefined, field: string): Date | undefined {
     return date;
 }
 
-type VenueWithTransit = NonNullable<EventWithVenue["venue"]>;
+interface StationMatch {
+    station: { name: string; name_th: string | null; line: string };
+    walk_min: number;
+}
 
-function serializeStation({ station, walk_min }: VenueWithTransit["transit"][number]) {
+export function serializeStation({ station, walk_min }: StationMatch) {
     return {
         name: station.name,
         name_th: station.name_th,
