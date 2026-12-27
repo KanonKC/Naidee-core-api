@@ -134,6 +134,9 @@ test("transit and walking have their own triggers and Run all never calls them",
         await service.trigger("all", {}, "admin@example.com");
         assert.deepEqual(ingestion.calls, ["POST /api/v1/admin/transit/trigger", "POST /api/v1/admin/walking/trigger", "POST /api/v1/admin/pipeline/run-all"]);
 
+        await service.trigger("food", { limit: 500 }, "admin@example.com");
+        assert.equal(ingestion.calls.pop(), "POST /api/v1/admin/food/trigger?limit=500");
+
         await assert.rejects(service.trigger("walking", { limit: 5 }, undefined), /does not take a limit/);
         await assert.rejects(service.trigger("transit", { limit: 5 }, undefined), /does not take a limit/);
         assert.equal(ingestion.calls.length, 3, "a refused trigger must not reach ingestion");
@@ -151,7 +154,8 @@ test("summary keeps transit and walking apart from the three pipeline steps", as
         latest: async (step: Step) => run(step),
         latestOpen: async (step: Step) => (step === "transit" ? run(step) : null),
         backlog: async () => ({ awaiting_filter: 0, awaiting_processing: 0 }),
-        transitState: async () => ({ stations: 210, refreshed_at: new Date("2026-12-24T00:00:00Z"), venues_pending: 12 })
+        transitState: async () => ({ stations: 210, refreshed_at: new Date("2026-12-24T00:00:00Z"), venues_pending: 12 }),
+        foodState: async () => ({ sources: ["guinhungry"], awaiting_posts: 3, places_visible: 29, places_to_review: 4 })
     } as unknown as AdminRunsRepository;
     const ingestion = stubIngestion(200, { run_all_in_progress: false, steps: {} });
     try {
@@ -160,6 +164,8 @@ test("summary keeps transit and walking apart from the three pipeline steps", as
         assert.equal(summary.transit.open?.step, "transit");
         assert.equal(summary.walking.latest?.router, "osrm");
         assert.equal(summary.walking.open, null);
+        assert.equal(summary.food.latest?.step, "food");
+        assert.equal(summary.food.places_to_review, 4);
         assert.equal(summary.transit.stations, 210);
         assert.equal(summary.transit.refreshed_at, "2026-12-24T00:00:00.000Z");
         assert.equal(summary.transit.venues_pending, 12);

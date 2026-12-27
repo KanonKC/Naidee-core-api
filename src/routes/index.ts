@@ -7,6 +7,7 @@ import { authenticateAdmin } from "@/middleware/authenticate-admin";
 import { AdminController } from "@/controllers/admin.controller";
 import { travelMatrix } from "@/controllers/travel.controller";
 import { DayTripsController } from "@/controllers/day-trips.controller";
+import { FoodPlacesController } from "@/controllers/food-places.controller";
 import { rateLimit } from "@/middleware/rate-limit";
 import { requireDayTrip } from "@/middleware/day-trip-enabled";
 
@@ -18,6 +19,8 @@ const igSourcesController = new IgSourcesController();
 router.get("/events", (req, res, next) => eventsController.list(req, res, next));
 router.get("/events/:id", (req, res, next) => eventsController.getById(req, res, next));
 router.get("/map-config", getMapConfig);
+router.get("/food-places", FoodPlacesController.list);
+router.get("/food-places/:id", FoodPlacesController.getById);
 
 // Day Trip: public, no login. Planning calls OSRM, so it is limited per caller.
 const planLimit = rateLimit({ windowMs: 60_000, max: 30 });
@@ -39,6 +42,11 @@ router.delete("/admin/venues/:id/aliases/:aliasId", authenticateAdmin, (req, res
 router.get("/admin/ig-sources", authenticateAdmin, (req, res, next) => igSourcesController.list(req, res, next));
 router.post("/admin/ig-sources", authenticateAdmin, (req, res, next) => igSourcesController.create(req, res, next));
 router.patch("/admin/ig-sources/:id", authenticateAdmin, (req, res, next) => igSourcesController.update(req, res, next));
+
+router.get("/admin/food-places", authenticateAdmin, FoodPlacesController.adminList);
+router.post("/admin/food-places/merge", authenticateAdmin, FoodPlacesController.adminMerge);
+router.get("/admin/food-places/:id", authenticateAdmin, FoodPlacesController.adminGet);
+router.patch("/admin/food-places/:id", authenticateAdmin, FoodPlacesController.adminUpdate);
 
 // Admin dashboard. Called only by the website's server (it holds ADMIN_API_KEY
 // and forwards the signed-in admin's email in x-admin-actor).

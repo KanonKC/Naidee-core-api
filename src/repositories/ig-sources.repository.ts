@@ -47,6 +47,7 @@ export class IgSourcesRepository {
                 const current = await tx.igSource.findUnique({ where: { id } });
                 if (!current) throw new NotFoundError(`IG source not found: id=${id}`);
 
+                if (update.kind !== undefined && update.kind !== current.kind) await assertNoPosts(tx, current);
                 if (update.username !== undefined) await assertUsernameFree(tx, update.username, id);
                 return tx.igSource.update({ where: { id }, data: igSourceChanges(current, update), include: WITH_COUNT });
             });
@@ -62,6 +63,12 @@ async function assertUsernameFree(tx: Prisma.TransactionClient, username: string
         where: { id: { not: selfId }, username: { equals: username.replace(/_/g, "\\_"), mode: "insensitive" } }
     });
     if (other) throw usernameTaken(username);
+}
+
+/** Posts already read as one kind would be left half converted by a switch to the other. */
+async function assertNoPosts(tx: Prisma.TransactionClient, source: { id: bigint; username: string }): Promise<void> {
+    const posts = await tx.igRawPost.count({ where: { source_id: source.id } });
+    if (posts > 0) throw new ConflictError(`@${source.username} already has ${posts} posts, so its kind can no longer change`, { code: "ig_source_has_posts" });
 }
 
 /** Two saves of the same username at once: the index refuses the second. */

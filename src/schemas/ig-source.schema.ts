@@ -20,10 +20,14 @@ const username = z
 
 const displayName = z.string().trim().min(1).max(255).nullable();
 
+/** event: posts become events. food: posts become places on the food map. */
+const kind = z.enum(["event", "food"]);
+
 export const igSourceCreateSchema = z
     .object({
         username,
         display_name: displayName.optional(),
+        kind: kind.default("event"),
         is_active: z.boolean().default(true)
     })
     .strict();
@@ -32,11 +36,12 @@ export const igSourceUpdateSchema = z
     .object({
         username: username.optional(),
         display_name: displayName.optional(),
+        kind: kind.optional(),
         is_active: z.boolean().optional()
     })
     .strict()
     .refine((body) => Object.values(body).some((value) => value !== undefined), {
-        message: "At least one of username, display_name, is_active must be provided"
+        message: "At least one of username, display_name, kind, is_active must be provided"
     });
 
 export type IgSourceCreate = z.infer<typeof igSourceCreateSchema>;

@@ -14,6 +14,8 @@ Starts an Express server on `PORT` (default `8091`), CORS-restricted to `FRONTEN
 |---|---|---|
 | GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `categories` (comma-separated, matches any), `near_transit=true` (venue has a rail station within `NEAR_TRANSIT_WALK_MIN` walking minutes, default 10). Each venue carries `nearest_station: { name, name_th, line, walk_min } \| null` and `near_transit: boolean` |
 | GET | `/api/events/:id` | one event's detail, including its raw post's caption/permalink/media. Its venue also carries `nearby_stations`: every stored station within `NEAR_TRANSIT_WALK_MIN`, closest first, same shape as `nearest_station`, one entry per line at an interchange |
+| GET | `/api/food-places` | shops for the food map: in Bangkok, with a pin, not hidden. Query: `categories` (comma-separated, matches any of `bakery`, `ice_cream`, `dessert`, `drinks`, `cafe`, `thai`, `japanese`, `korean`, `chinese`, `western`), `near_transit=true`. `location_precision` is `building`, `street` (approximate) or `manual`. Pictures are our own copies or null |
+| GET | `/api/food-places/:id` | one shop, with `nearby_stations`, its `posts` (newest first) and `source_username`. `404` when it is missing, hidden or merged |
 | GET | `/api/map-config` | display settings for the public map: `{ venue_icon_size_px, day_trip_enabled }` (`VENUE_ICON_SIZE_PX`, default 32; `DAY_TRIP_ENABLED`, default true). Nothing else from the config store is public |
 | POST | `/api/day-trips/plan` | Day Trip Plan A, nothing saved. Body: `{ date: "YYYY-MM-DD", start: { lat, lng, label? }, start_time: "HH:MM", end?: { lat, lng, label? } (missing = back to start), end_time?: "HH:MM", stops: [{ event_id, stay_min? }] (1 to 10), order?: "optimize" \| "as_given" }`. Returns the timeline (arrive, wait, leave, travel leg per stop), `dropped` stops with a reason, and Thai `warnings` (late, no meal stop, long walk). See "Day Trip" below |
 | GET | `/api/day-trips/substitutes/:eventId?date=&exclude=` | events to go to instead on that day: same venue first, then similar category/tags within 8 km |
@@ -28,9 +30,9 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/admin/pipeline/:step/run` | start `ingestion`, `filter`, `processing`, `all` (ingest then filter then process), `transit` (pull the BTS/MRT station list again) or `walking` (recompute walking times from every venue to its nearest stations). The last two are never part of `all`. Body `{ "limit"?: number }`, not for `transit` or `walking`. `202` with `run_id`, `409` with the run already in progress |
-| GET | `/api/admin/pipeline/summary` | latest and open run per pipeline step, backlog counts, next cron times, and under `transit` the station refresh: latest and open run, stations stored, when they were last pulled, venues waiting to be re-matched; `walking` has the latest and open recalculation, whose `router` says `osrm` or `haversine` (straight-line estimate) |
-| GET | `/api/admin/runs` | run history across the three steps, `transit` and `walking`, newest first. Query: `step`, `status`, `trigger` (`cron`/`manual`), `before` (ISO time, for paging), `limit` |
+| POST | `/api/admin/pipeline/:step/run` | start `ingestion`, `filter`, `processing`, `all` (ingest then filter then process), `transit` (pull the BTS/MRT station list again) `walking` (recompute walking times from every venue and food place to its nearest stations) or `food` (read the food sources, `limit` = how many of the newest posts per source, default 50). The last three are never part of `all`. Body `{ "limit"?: number }`, not for `transit` or `walking`. `202` with `run_id`, `409` with the run already in progress |
+| GET | `/api/admin/pipeline/summary` | latest and open run per pipeline step, backlog counts, next cron times, and under `transit` the station refresh: latest and open run, stations stored, when they were last pulled, venues waiting to be re-matched; `walking` has the latest and open recalculation, whose `router` says `osrm` or `haversine` (straight-line estimate); `food` has the latest and open run, the active food sources, posts still to read, shops on the map and shops waiting for a pin |
+| GET | `/api/admin/runs` | run history across the three steps, `transit`, `walking` and `food`, newest first. Query: `step`, `status`, `trigger` (`cron`/`manual`), `before` (ISO time, for paging), `limit` |
 | GET | `/api/admin/runs/:step/:id` | one run with its log lines and model call counts |
 | GET | `/api/admin/runs/:step/:id/llm-calls` | the run's model calls with request, raw response and parsed result. Query: `result`, `after` (id), `limit` |
 | GET | `/api/admin/posts/:id` | a raw post with its IG payload, event and every model call made for it |
@@ -39,9 +41,13 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 | PATCH | `/api/admin/venues` | edit venues, body `{ "data": [{ "id", "name"?, "name_th"?, "address_text"?, "lat"?, "lng"?, "marker_icon"?, "radius_m"? }] }`. A rename keeps the old name as an alias; a name another venue has is a `409` with that venue in `details` |
 | POST | `/api/admin/venues/merge` | fold venues into one, body `{ "target_id", "source_ids" }`. Events move, the names become aliases, the source rows are deleted and recorded in `venue_merges` |
 | DELETE | `/api/admin/venues/:id/aliases/:aliasId` | forget another name of a venue |
+| GET | `/api/admin/food-places` | every shop, merged ones left out, with `location_status` (`pending`, `found`, `not_found`, `no_place`, `manual`), `in_bangkok` and `is_hidden` |
+| GET | `/api/admin/food-places/:id` | one shop with its posts |
+| PATCH | `/api/admin/food-places/:id` | edit a shop, body `{ "name"?, "name_th"?, "branch"?, "address_text"?, "lat"?, "lng"?, "in_bangkok"?, "categories"?, "price_min"?, "price_max"?, "price_text"?, "is_hidden"? }`. A new pin also marks the shop as in Bangkok and queues it for station matching. Food runs leave an edited shop's details alone |
+| POST | `/api/admin/food-places/merge` | fold one shop into another, body `{ "target_id", "source_id" }`. Its posts move, and later posts about it go to the target |
 | GET | `/api/admin/ig-sources` | every row of `ig_sources` with its sync state, plus `post_count` |
-| POST | `/api/admin/ig-sources` | add a source, body `{ "username", "display_name"?, "is_active"? }` (`is_active` defaults to true). `201`, or `409` when the username is already a source. Whether the account exists on Instagram only shows at the next ingestion run |
-| PATCH | `/api/admin/ig-sources/:id` | edit a source, body `{ "username"?, "display_name"?, "is_active"? }`. Sync state is written by Ingestion only, except that turning a source on or changing its username clears `last_error` and `consecutive_failures`. A username another source has is a `409` |
+| POST | `/api/admin/ig-sources` | add a source, body `{ "username", "display_name"?, "is_active"?, "kind"? }` (`is_active` defaults to true). `kind` is `event` (default) or `food`: posts of a food source go to the food map and never through Filter. `201`, or `409` when the username is already a source. Whether the account exists on Instagram only shows at the next ingestion run |
+| PATCH | `/api/admin/ig-sources/:id` | edit a source, body `{ "username"?, "display_name"?, "is_active"?, "kind"? }`. `kind` can only change while the source has no posts (`409` otherwise). Sync state is written by Ingestion only, except that turning a source on or changing its username clears `last_error` and `consecutive_failures`. A username another source has is a `409` |
 | GET | `/api/admin/configs` | editable settings with their source (`admin`/`env`/`default`/`unset`), the default behind each one (`env_value`: the env var, or the code default when env has none), and what each is for; secrets masked |
 | PUT | `/api/admin/configs/:key` | set an override, body `{ "value": string }`. Applied at once through Ingestion-Service; a value it rejects is rolled back with `422` |
 | DELETE | `/api/admin/configs/:key` | remove the override so the env value applies |
@@ -139,6 +145,10 @@ All defined in [prisma/schema.prisma](prisma/schema.prisma):
 | `transit_stations` | Bangkok rail stations (BTS, MRT, ARL, SRT Red, monorails), one row per station per line. Written by Ingestion from OpenStreetMap |
 | `venue_transit` | the nearest stations to each venue (3 by default) with walking minutes, one row per line at an interchange. Written by Ingestion; `venues.transit_tagged_at IS NULL` queues a venue for (re)tagging, and `PATCH /admin/venues` clears it when lat/lng change |
 | `transit_links` | how the rail network joins up, for route planning: `ride` = neighbouring stations on one line (from the OSM route order), `transfer` = stations on two lines within 400 m. Each pair stored once, read as two-way. Rewritten by Ingestion with every station refresh |
+| `food_places` | shops of the food map, one row per branch. `name_key` + `branch_key` is what later posts are matched on; `merged_into_id` leads them to the shop it was merged into |
+| `food_place_posts` | which posts talk about which shop |
+| `food_place_transit` | same as `venue_transit`, for shops |
+| `food_runs` | audit log of every food run |
 | `day_trips` | saved Day Trips: `share_token` (public link), `edit_token_hash`, `trip_date`, the request (`input`) and the plan made when saved (`plan`) |
 
 `ig_raw_posts.raw_payload` keeps the untouched JSON node. When the schema grows a field we do not map today, it can be backfilled from there without re-hitting the Instagram API.
