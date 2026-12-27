@@ -38,3 +38,15 @@ test("a venue with only a far station has none nearby, and an event may have no 
     assert.equal(venue!.near_transit, false);
     assert.equal((await serviceWith(null).getById("1")).venue, null);
 });
+
+test("the picture is our own copy first, and never a reel's video file", async () => {
+    const pictureOf = async (raw_post: object) => {
+        const event = { id: BigInt(1), categories: [], tags: [], venue: null, raw_post: { source: { username: "naidee" }, ...raw_post } };
+        return (await new EventsService({ findById: async () => event } as unknown as EventsRepository).getById("1")).thumbnail_url;
+    };
+    const reel = { media_type: "VIDEO", media_url: "ig/v.mp4", thumbnail_url: "ig/t.jpg", image_url: null };
+    assert.equal(await pictureOf({ ...reel, image_url: "ours/1.jpg" }), "ours/1.jpg");
+    assert.equal(await pictureOf(reel), "ig/t.jpg");
+    assert.equal(await pictureOf({ ...reel, thumbnail_url: null }), null);
+    assert.equal(await pictureOf({ media_type: "IMAGE", media_url: "ig/p.jpg", thumbnail_url: null, image_url: null }), "ig/p.jpg");
+});

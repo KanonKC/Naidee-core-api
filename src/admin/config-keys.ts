@@ -10,7 +10,7 @@ import { z } from "zod";
  * The descriptions are shown to the admin as they are, so they live next to the
  * key: whoever changes what a setting does can see the text that explains it.
  */
-export type ConfigGroup = "feature" | "map" | "instagram" | "filter" | "llm" | "batch" | "geocode" | "transit" | "schedule" | "alert" | "system";
+export type ConfigGroup = "feature" | "map" | "instagram" | "filter" | "llm" | "batch" | "geocode" | "transit" | "storage" | "schedule" | "alert" | "system";
 export type ConfigType = "text" | "number" | "duration" | "cron" | "url" | "boolean" | "select";
 export type ConfigOwner = "ingestion" | "core-api";
 
@@ -49,6 +49,7 @@ export const CONFIG_GROUPS: { id: ConfigGroup; label: string; description: strin
     { id: "batch", label: "Batch polling", description: "การรอผล Message Batches ของ Claude ใช้ร่วมกันทั้ง Filter และ Process" },
     { id: "geocode", label: "Geocode", description: "ขั้น Process: แปลงชื่อสถานที่เป็นพิกัดบนแผนที่" },
     { id: "transit", label: "BTS / MRT", description: "จับคู่สถานที่กับสถานีรถไฟฟ้าใกล้เคียง ทำท้ายรอบ Process" },
+    { id: "storage", label: "ที่เก็บรูป", description: "ท้ายรอบ Process: คัดลอกรูปของโพสต์มาเก็บเอง เพราะลิงก์รูปจาก Instagram หมดอายุในไม่กี่วัน" },
     { id: "feature", label: "ฟีเจอร์", description: "เปิดหรือปิดฟีเจอร์บนหน้าเว็บสำหรับผู้ใช้ทุกคน" },
     { id: "map", label: "แผนที่", description: "การแสดงผลแผนที่บนหน้าเว็บ" },
     { id: "schedule", label: "ตารางเวลา", description: "รอบเวลาที่แต่ละขั้นทำงานเอง (เวลาไทย)" },
@@ -404,6 +405,28 @@ export const CONFIG_KEYS: ConfigKey[] = [
             note: "ต้องไม่ต่ำกว่า 1h เพราะ Overpass เป็นบริการสาธารณะ",
             used_in: [inIngestion("ดึงรายชื่อสถานี", "services/transit/transit.service.go")],
             schema: durationIn("1h", "8760h")
+        }
+    ]),
+
+    ...group("storage", [
+        {
+            key: "SUPABASE_URL",
+            label: "Supabase project URL",
+            type: "url",
+            allow_empty: true,
+            description: "ที่อยู่ของโปรเจกต์ Supabase ที่ใช้เก็บรูปโพสต์ เช่น https://xxxx.supabase.co",
+            note: "ต้องตั้งคู่กับ SUPABASE_SECRET_KEY เว้นว่างได้ จะไม่เก็บรูปและใช้ลิงก์ของ Instagram ที่หมดอายุได้แทน",
+            used_in: [inIngestion("เก็บรูปโพสต์", "providers/supabasestorage/supabasestorage.go")],
+            schema: z.union([z.string().trim().length(0), url], "must be empty or a URL starting with http:// or https://")
+        },
+        {
+            key: "SUPABASE_SECRET_KEY",
+            label: "Supabase secret key",
+            secret: true,
+            description: "Secret key ของโปรเจกต์ (ขึ้นต้นด้วย sb_secret_) ใช้อัปโหลดรูปเข้า bucket post-images ซึ่งระบบสร้างให้เองครั้งแรก",
+            note: "key นี้เข้าถึงข้อมูลได้ทั้งโปรเจกต์ ควรสร้าง key แยกสำหรับ Ingestion-Service จะได้ยกเลิกเฉพาะตัวนี้ได้",
+            used_in: [inIngestion("เก็บรูปโพสต์", "providers/supabasestorage/supabasestorage.go")],
+            schema: nonEmpty
         }
     ]),
 

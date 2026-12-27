@@ -5,7 +5,7 @@ const PUBLIC_REVIEW_STATUSES = ["approved", "auto_published"];
 
 const eventInclude = {
     venue: { include: { transit: { orderBy: [{ walk_min: "asc" }, { distance_m: "asc" }], take: 1, include: { station: true } } } },
-    raw_post: { select: { thumbnail_url: true, media_url: true } }
+    raw_post: { select: { media_type: true, image_url: true, thumbnail_url: true, media_url: true } }
 } satisfies Prisma.EventInclude;
 
 const publicEvent: Prisma.EventWhereInput = {
