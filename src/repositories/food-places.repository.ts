@@ -31,6 +31,17 @@ export const FOOD_PLACE_TO_REVIEW = {
     OR: [{ in_bangkok: null }, { in_bangkok: true }]
 } satisfies Prisma.FoodPlaceWhereInput;
 
+/** A venue shown on the maps as a sticker instead of a pin. */
+export interface StickerVenue {
+    id: bigint;
+    name: string;
+    lat: number;
+    lng: number;
+    marker_icon: string;
+    /** NULL = the default radius. */
+    radius_m: number | null;
+}
+
 const newestFirst = [{ raw_post: { posted_at: "desc" } }, { raw_post_id: "desc" }] satisfies Prisma.FoodPlacePostOrderByWithRelationInput[];
 const closestFirst = [{ walk_min: "asc" }, { distance_m: "asc" }] satisfies Prisma.FoodPlaceTransitOrderByWithRelationInput[];
 
@@ -93,6 +104,15 @@ export class FoodPlacesRepository {
 
     findPublic(id: bigint): Promise<FoodPlaceDetail | null> {
         return prisma.foodPlace.findFirst({ where: { ...PUBLIC_FOOD_PLACE, id }, include: detailInclude });
+    }
+
+    async listStickerVenues(): Promise<StickerVenue[]> {
+        const venues = await prisma.venue.findMany({
+            where: { marker_icon: { not: null }, lat: { not: null }, lng: { not: null } },
+            select: { id: true, name: true, lat: true, lng: true, marker_icon: true, radius_m: true }
+        });
+        // The filter above rules out the nulls, but the generated type does not know.
+        return venues as StickerVenue[];
     }
 
     /** Every place for the admin page, merged ones left out. Hundreds of rows, so no paging. */

@@ -1,8 +1,10 @@
 import { BadRequestError, NotFoundError } from "@/errors";
 import { liveConfig } from "@/libs/live-config";
-import { FoodPlaceDetail, FoodPlacesRepository, FoodPlaceSummary, ListFoodPlacesFilters } from "@/repositories/food-places.repository";
+import { distanceMeters } from "@/libs/venue-merge";
+import { FoodPlaceDetail, FoodPlacesRepository, FoodPlaceSummary, ListFoodPlacesFilters, StickerVenue } from "@/repositories/food-places.repository";
 import { foodPlaceMergeSchema, foodPlaceUpdateSchema } from "@/schemas/food-place.schema";
 import { serializeStation } from "@/services/events.service";
+import { venueDefaultRadius } from "@/services/venues.service";
 
 function parseId(value: string): bigint {
     if (!/^\d{1,18}$/.test(value)) throw new BadRequestError(`Invalid food place id: ${value}`);
@@ -44,13 +46,38 @@ function serializePosts(place: FoodPlaceDetail) {
     }));
 }
 
-export function serializeFoodPlace(place: FoodPlaceSummary | FoodPlaceDetail) {
-    return { ...serializeCommon(place), name: place.name_th ?? place.name };
+/**
+ * The venue with a sticker that a place is inside, the closest one if several, so
+ * the food map can show the sticker the event map has. A street-level pin is only
+ * near the shop, so it never counts as inside.
+ */
+export function findStickerVenue(
+    place: Pick<FoodPlaceSummary, "lat" | "lng" | "location_precision">,
+    venues: StickerVenue[],
+    defaultRadius: number
+): StickerVenue | null {
+    if (place.lat === null || place.lng === null || place.location_precision === "street") return null;
+    const pin = { lat: place.lat, lng: place.lng };
+    return (
+        venues
+            .map((venue) => ({ venue, distance: distanceMeters(venue, pin) }))
+            .filter(({ venue, distance }) => distance <= (venue.radius_m ?? defaultRadius))
+            .sort((a, b) => a.distance - b.distance)[0]?.venue ?? null
+    );
 }
 
-export function serializeFoodPlaceDetail(place: FoodPlaceDetail) {
+export function serializeFoodPlace(place: FoodPlaceSummary | FoodPlaceDetail, venue: StickerVenue | null) {
     return {
-        ...serializeFoodPlace(place),
+        ...serializeCommon(place),
+        name: place.name_th ?? place.name,
+        /** Only set for a venue with a sticker. */
+        venue: venue && { id: venue.id.toString(), name: venue.name, lat: venue.lat, lng: venue.lng, marker_icon: venue.marker_icon }
+    };
+}
+
+export function serializeFoodPlaceDetail(place: FoodPlaceDetail, venue: StickerVenue | null) {
+    return {
+        ...serializeFoodPlace(place, venue),
         /** Stations that count as near, closest first. An interchange has one entry per line. */
         nearby_stations: place.transit.filter((match) => match.walk_min <= liveConfig.nearTransitWalkMin).map(serializeStation),
         posts: serializePosts(place),
@@ -76,19 +103,28 @@ function serializeAdminDetail(place: FoodPlaceDetail) {
     return { ...serializeAdmin(place), posts: serializePosts(place) };
 }
 
-type Repository = Pick<FoodPlacesRepository, "listPublic" | "findPublic" | "listAll" | "findAny" | "update" | "merge">;
+type Repository = Pick<FoodPlacesRepository, "listPublic" | "findPublic" | "listStickerVenues" | "listAll" | "findAny" | "update" | "merge">;
 
 export class FoodPlacesService {
-    constructor(private readonly repository: Repository = new FoodPlacesRepository()) {}
+    constructor(
+        private readonly repository: Repository = new FoodPlacesRepository(),
+        private readonly defaultRadius: () => Promise<number> = venueDefaultRadius
+    ) {}
 
     async list(filters: ListFoodPlacesFilters) {
-        return (await this.repository.listPublic(filters)).map(serializeFoodPlace);
+        const [places, venues, defaultRadius] = await Promise.all([
+            this.repository.listPublic(filters),
+            this.repository.listStickerVenues(),
+            this.defaultRadius()
+        ]);
+        return places.map((place) => serializeFoodPlace(place, findStickerVenue(place, venues, defaultRadius)));
     }
 
     async getById(id: string) {
         const place = await this.repository.findPublic(parseId(id));
         if (!place) throw new NotFoundError("Food place not found");
-        return serializeFoodPlaceDetail(place);
+        const [venues, defaultRadius] = await Promise.all([this.repository.listStickerVenues(), this.defaultRadius()]);
+        return serializeFoodPlaceDetail(place, findStickerVenue(place, venues, defaultRadius));
     }
 
     async listForAdmin() {
