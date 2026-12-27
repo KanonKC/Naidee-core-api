@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foodPlaceChanges, type FoodPlaceDetail } from "@/repositories/food-places.repository";
+import { foodPlaceChanges, type FoodPlaceDetail, type StickerVenue } from "@/repositories/food-places.repository";
 import { foodPlaceUpdateSchema } from "@/schemas/food-place.schema";
-import { FoodPlacesService, serializeFoodPlace, serializeFoodPlaceDetail } from "@/services/food-places.service";
+import { findStickerVenue, FoodPlacesService, serializeFoodPlace, serializeFoodPlaceDetail } from "@/services/food-places.service";
 
 const now = new Date("2026-12-27T00:00:00Z");
 
@@ -25,17 +25,43 @@ const place: FoodPlaceDetail = {
 };
 
 test("a place shows its Thai name, newest post and nearest station", () => {
-    const summary = serializeFoodPlace(place);
+    const summary = serializeFoodPlace(place, null);
     assert.equal(summary.name, "อาฟเตอร์ ยู");
     assert.equal(summary.latest_posted_at, now);
     assert.equal(summary.thumbnail_url, null, "only our own copy of the newest picture, never Instagram's link");
     assert.deepEqual(summary.nearest_station, { name: "Thong Lo", name_th: null, line: "BTS Sukhumvit Line", walk_min: 9 });
     assert.equal(summary.near_transit, true);
 
-    const detail = serializeFoodPlaceDetail(place);
+    const detail = serializeFoodPlaceDetail(place, null);
     assert.deepEqual(detail.nearby_stations.map((match) => match.name), ["Thong Lo"]);
     assert.deepEqual(detail.posts.map((post) => post.id), ["9", "8"]);
     assert.equal(detail.source_username, "guinhungry");
+});
+
+test("a place inside a venue with a sticker carries that venue", async () => {
+    const paragon: StickerVenue = { id: BigInt(114), name: "Siam Paragon", lat: 13.7467785, lng: 100.534954, marker_icon: "siam-paragon.png", radius_m: 100 };
+    const bacc: StickerVenue = { id: BigInt(5), name: "BACC", lat: 13.746778, lng: 100.5302625, marker_icon: "bangkok-art-center.png", radius_m: null };
+    const at = (lat: number, lng: number, location_precision = "building") => findStickerVenue({ lat, lng, location_precision }, [bacc, paragon], 10)?.id ?? null;
+
+    assert.equal(at(13.7467785, 100.534954), BigInt(114));
+    assert.equal(at(13.7472, 100.5352, "manual"), BigInt(114), "about 54 m away, inside its own radius");
+    assert.equal(at(13.7450292, 100.5337725), null, "Siam Square One is another building");
+    assert.equal(at(13.746778, 100.5302625), BigInt(5));
+    assert.equal(at(13.747, 100.5302625), null, "25 m away, beyond the default radius");
+    assert.equal(at(13.7467785, 100.534954, "street"), null, "an approximate pin is not inside");
+
+    const service = new FoodPlacesService(
+        {
+            listPublic: async () => [{ ...place, lat: paragon.lat, lng: paragon.lng, location_precision: "building" }, place],
+            listStickerVenues: async () => [paragon],
+            listAll: async () => [], findPublic: async () => null, findAny: async () => null,
+            update: async () => assert.fail("must not update"), merge: async () => assert.fail("must not merge")
+        },
+        async () => 10
+    );
+    const [inside, outside] = await service.list({});
+    assert.deepEqual(inside.venue, { id: "114", name: "Siam Paragon", lat: 13.7467785, lng: 100.534954, marker_icon: "siam-paragon.png" });
+    assert.equal(outside.venue, null);
 });
 
 test("moving the pin marks it manual and queues it for station matching", () => {
@@ -56,7 +82,7 @@ test("an edit is checked before it reaches the database", async () => {
     }
 
     const service = new FoodPlacesService({
-        listPublic: async () => [], listAll: async () => [], findPublic: async () => null, findAny: async () => null,
+        listPublic: async () => [], listStickerVenues: async () => [], listAll: async () => [], findPublic: async () => null, findAny: async () => null,
         update: async () => assert.fail("must not update"), merge: async () => assert.fail("must not merge")
     });
     await assert.rejects(service.getById("1"), /not found/);
