@@ -53,7 +53,7 @@ export class EventsRepository {
             where,
             include: {
                 venue: venueInclude,
-                raw_post: { select: { thumbnail_url: true, media_url: true } }
+                raw_post: { select: { media_type: true, image_url: true, thumbnail_url: true, media_url: true } }
             },
             orderBy: { start_at: "asc" }
         });

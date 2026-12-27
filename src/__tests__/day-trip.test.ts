@@ -88,7 +88,7 @@ function tripEvent(id: number, venueId: number, lat: number, lng: number, extra:
         review_status: "approved",
         extracted_at: new Date(),
         created_at: new Date(),
-        raw_post: { thumbnail_url: null, media_url: null },
+        raw_post: { media_type: "IMAGE", image_url: null, thumbnail_url: null, media_url: null },
         venue: {
             id: BigInt(venueId),
             name: `Venue ${venueId}`,

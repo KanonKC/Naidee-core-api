@@ -45,6 +45,15 @@ function serializeVenue(venue: EventWithVenue["venue"]) {
     };
 }
 
+/**
+ * The picture of a post: our own copy first, because Instagram's links expire
+ * after a few days. A video's media_url is the video file, never a picture.
+ */
+function pictureOf(post: EventWithVenue["raw_post"]): string | null {
+    if (!post) return null;
+    return post.image_url ?? post.thumbnail_url ?? (post.media_type === "VIDEO" ? null : post.media_url) ?? null;
+}
+
 export function serializeEvent(event: EventWithVenue) {
     return {
         id: event.id.toString(),
@@ -58,7 +67,7 @@ export function serializeEvent(event: EventWithVenue) {
         tags: event.tags,
         registration_url: event.registration_url,
         venue: serializeVenue(event.venue),
-        thumbnail_url: event.raw_post?.thumbnail_url ?? event.raw_post?.media_url ?? null
+        thumbnail_url: pictureOf(event.raw_post)
     };
 }
 
@@ -76,7 +85,6 @@ function serializeEventDetail(event: EventWithDetail) {
         caption: event.raw_post.caption,
         permalink: event.raw_post.permalink,
         media_url: event.raw_post.media_url,
-        thumbnail_url: event.raw_post.thumbnail_url,
         source_username: event.raw_post.source.username
     };
 }

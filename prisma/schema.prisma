@@ -30,30 +30,35 @@ model IgSource {
 
 /// Raw landing data from the IG Business Discovery API. Not yet normalised into events.
 model IgRawPost {
-  id            BigInt       @id @default(autoincrement())
-  source_id     BigInt
-  ig_media_id   String       @unique
-  permalink     String
-  caption       String?
+  id               BigInt       @id @default(autoincrement())
+  source_id        BigInt
+  ig_media_id      String       @unique
+  permalink        String
+  caption          String?
   /// IMAGE | VIDEO | CAROUSEL_ALBUM
-  media_type    String
+  media_type       String
   /// Signed CDN URL — expires after a few days, do not serve directly.
-  media_url     String?
-  thumbnail_url String?
-  posted_at     DateTime     @db.Timestamptz(6)
-  raw_payload   Json         @db.JsonB
-  first_seen_at DateTime     @default(now()) @db.Timestamptz(6)
-  last_seen_at  DateTime     @default(now()) @db.Timestamptz(6)
+  media_url        String?
+  thumbnail_url    String?
+  /// Our own copy of the picture, in Supabase Storage. Never expires. NULL until
+  /// Ingestion-Service has copied it.
+  image_url        String?
+  /// Last time copying was tried, so a post that cannot be fetched is not retried every run.
+  image_checked_at DateTime?    @db.Timestamptz(6)
+  posted_at        DateTime     @db.Timestamptz(6)
+  raw_payload      Json         @db.JsonB
+  first_seen_at    DateTime     @default(now()) @db.Timestamptz(6)
+  last_seen_at     DateTime     @default(now()) @db.Timestamptz(6)
   /// Marks the post as normalised into an event. NULL means Processing-Service still owes it a pass.
-  processed_at  DateTime?    @db.Timestamptz(6)
+  processed_at     DateTime?    @db.Timestamptz(6)
   /// SHA-256 of the caption. Ingestion resets processed_at when this changes, which queues a reprocess.
-  caption_hash  String?
+  caption_hash     String?
   /// Filter-Service's verdict. NULL means it still owes this post a pass; false means
   /// the post is not about an event and Processing skips it entirely.
-  is_event      Boolean?
-  source        IgSource     @relation(fields: [source_id], references: [id], onDelete: Cascade)
-  event         Event?
-  llm_calls     LlmCallLog[]
+  is_event         Boolean?
+  source           IgSource     @relation(fields: [source_id], references: [id], onDelete: Cascade)
+  event            Event?
+  llm_calls        LlmCallLog[]
 
   @@index([source_id, posted_at(sort: Desc)], map: "idx_ig_raw_posts_source_posted")
   @@index([processed_at], map: "idx_ig_raw_posts_unprocessed")
