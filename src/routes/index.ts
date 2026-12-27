@@ -8,6 +8,7 @@ import { AdminController } from "@/controllers/admin.controller";
 import { travelMatrix } from "@/controllers/travel.controller";
 import { DayTripsController } from "@/controllers/day-trips.controller";
 import { rateLimit } from "@/middleware/rate-limit";
+import { requireDayTrip } from "@/middleware/day-trip-enabled";
 
 const router = Router();
 const eventsController = new EventsController();
@@ -21,6 +22,7 @@ router.get("/map-config", getMapConfig);
 // Day Trip: public, no login. Planning calls OSRM, so it is limited per caller.
 const planLimit = rateLimit({ windowMs: 60_000, max: 30 });
 const saveLimit = rateLimit({ windowMs: 60 * 60_000, max: 60 });
+router.use("/day-trips", requireDayTrip);
 router.post("/day-trips/plan", planLimit, DayTripsController.plan);
 router.post("/day-trips/alternatives", planLimit, DayTripsController.alternatives);
 router.get("/day-trips/substitutes/:eventId", planLimit, DayTripsController.substitutes);

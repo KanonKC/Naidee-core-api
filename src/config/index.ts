@@ -18,4 +18,6 @@ export default interface Configurations {
     venueIconSizePx: number;
     /** Self-hosted OSRM for walking times; empty = straight-line estimate. Admin value in app_configs wins. */
     osrmBaseUrl: string;
+    /** Whether Day Trip is open to the public. Admin value in app_configs wins. */
+    dayTripEnabled: boolean;
 }

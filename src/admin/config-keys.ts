@@ -10,7 +10,7 @@ import { z } from "zod";
  * The descriptions are shown to the admin as they are, so they live next to the
  * key: whoever changes what a setting does can see the text that explains it.
  */
-export type ConfigGroup = "map" | "instagram" | "filter" | "llm" | "batch" | "geocode" | "transit" | "schedule" | "alert" | "system";
+export type ConfigGroup = "feature" | "map" | "instagram" | "filter" | "llm" | "batch" | "geocode" | "transit" | "schedule" | "alert" | "system";
 export type ConfigType = "text" | "number" | "duration" | "cron" | "url" | "boolean" | "select";
 export type ConfigOwner = "ingestion" | "core-api";
 
@@ -49,6 +49,7 @@ export const CONFIG_GROUPS: { id: ConfigGroup; label: string; description: strin
     { id: "batch", label: "Batch polling", description: "การรอผล Message Batches ของ Claude ใช้ร่วมกันทั้ง Filter และ Process" },
     { id: "geocode", label: "Geocode", description: "ขั้น Process: แปลงชื่อสถานที่เป็นพิกัดบนแผนที่" },
     { id: "transit", label: "BTS / MRT", description: "จับคู่สถานที่กับสถานีรถไฟฟ้าใกล้เคียง ทำท้ายรอบ Process" },
+    { id: "feature", label: "ฟีเจอร์", description: "เปิดหรือปิดฟีเจอร์บนหน้าเว็บสำหรับผู้ใช้ทุกคน" },
     { id: "map", label: "แผนที่", description: "การแสดงผลแผนที่บนหน้าเว็บ" },
     { id: "schedule", label: "ตารางเวลา", description: "รอบเวลาที่แต่ละขั้นทำงานเอง (เวลาไทย)" },
     { id: "alert", label: "แจ้งเตือน", description: "ช่องทางแจ้งเมื่อ pipeline มีปัญหา" },
@@ -403,6 +404,19 @@ export const CONFIG_KEYS: ConfigKey[] = [
             note: "ต้องไม่ต่ำกว่า 1h เพราะ Overpass เป็นบริการสาธารณะ",
             used_in: [inIngestion("ดึงรายชื่อสถานี", "services/transit/transit.service.go")],
             schema: durationIn("1h", "8760h")
+        }
+    ]),
+
+    ...group("feature", [
+        {
+            key: "DAY_TRIP_ENABLED",
+            owner: "core-api",
+            label: "เปิดใช้ทริป 1 วัน (Day Trip)",
+            type: "boolean",
+            description: "ปิดแล้วปุ่มวางแผนทริปและเพิ่มในทริปจะหายจากหน้าเว็บ และ API ของ Day Trip จะตอบว่าไม่พร้อมใช้งาน รวมถึงลิงก์ทริปที่แชร์ไปแล้ว",
+            note: "ทริปที่บันทึกไว้ไม่ถูกลบ เปิดกลับมาก็ใช้ได้เหมือนเดิม หน้าเว็บที่เปิดค้างอยู่จะเห็นผลเมื่อรีเฟรช",
+            used_in: [inCore("Day Trip API", "middleware/day-trip-enabled.ts"), inFrontend("ปุ่มและหน้า Day Trip", "lib/day-trip.ts")],
+            schema: boolean
         }
     ]),
 

@@ -15,7 +15,8 @@ const config: Configurations = {
     configEncryptionKey: process.env.CONFIG_ENCRYPTION_KEY || "",
     nearTransitWalkMin: Number(process.env.NEAR_TRANSIT_WALK_MIN) || 10,
     venueIconSizePx: Number(process.env.VENUE_ICON_SIZE_PX) || 32,
-    osrmBaseUrl: (process.env.OSRM_BASE_URL || "").replace(/\/+$/, "")
+    osrmBaseUrl: (process.env.OSRM_BASE_URL || "").replace(/\/+$/, ""),
+    dayTripEnabled: (process.env.DAY_TRIP_ENABLED ?? "true").trim().toLowerCase() !== "false"
 }
 
 export default config;
