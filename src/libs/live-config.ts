@@ -12,6 +12,7 @@ import TLogger, { Layer } from "@/logging/logger";
 export const liveConfig = {
     nearTransitWalkMin: config.nearTransitWalkMin,
     venueIconSizePx: config.venueIconSizePx,
+    igProfileBatchSize: config.igProfileBatchSize,
     osrmBaseUrl: config.osrmBaseUrl,
     dayTripEnabled: config.dayTripEnabled
 };
@@ -22,9 +23,10 @@ const FLAGS: Record<string, "dayTripEnabled"> = {
 };
 
 /** Config key to the field it sets. All of them are whole numbers. */
-const FIELDS: Record<string, "nearTransitWalkMin" | "venueIconSizePx"> = {
+const FIELDS: Record<string, "nearTransitWalkMin" | "venueIconSizePx" | "igProfileBatchSize"> = {
     NEAR_TRANSIT_WALK_MIN: "nearTransitWalkMin",
-    VENUE_ICON_SIZE_PX: "venueIconSizePx"
+    VENUE_ICON_SIZE_PX: "venueIconSizePx",
+    IG_PROFILE_BATCH_SIZE: "igProfileBatchSize"
 };
 /** Read from app_configs at the moment they are used, so they have no live copy. */
 const ON_DEMAND: Record<string, "metaAppId" | "metaAppSecret"> = {

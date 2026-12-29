@@ -136,6 +136,17 @@ export const CONFIG_KEYS: ConfigKey[] = [
             schema: positiveInt(100)
         },
         {
+            key: "IG_PROFILE_BATCH_SIZE",
+            owner: "core-api",
+            label: "จำนวนเพจต่อรอบตอนอัปเดตชื่อและรูป",
+            type: "number",
+            unit: "เพจ",
+            description: "ปุ่มอัปเดตชื่อและรูปทุกเพจในหน้า IG Sources จะถาม Instagram พร้อมกันทีละกี่เพจ เสร็จรอบหนึ่งแล้วจึงเริ่มรอบถัดไป",
+            note: "ตั้งได้ 1 ถึง 50 ค่ามากเสร็จเร็วขึ้น แต่ใช้งานเซิร์ฟเวอร์พร้อมกันมากขึ้น ถ้าเปิดหน้า IG Sources ค้างไว้ ให้รีเฟรชก่อนกดปุ่ม",
+            used_in: [inFrontend("หน้า IG Sources", "components/admin/ig-sources/ig-sources-view.tsx")],
+            schema: positiveInt(50)
+        },
+        {
             key: "META_APP_ID",
             owner: "core-api",
             label: "Meta App ID",

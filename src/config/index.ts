@@ -16,6 +16,8 @@ export default interface Configurations {
     nearTransitWalkMin: number;
     /** Height in px of a venue's own icon on the public map. */
     venueIconSizePx: number;
+    /** How many IG sources the admin page refreshes from Instagram at once. Admin value in app_configs wins. */
+    igProfileBatchSize: number;
     /** Self-hosted OSRM for walking times; empty = straight-line estimate. Admin value in app_configs wins. */
     osrmBaseUrl: string;
     /** Whether Day Trip is open to the public. Admin value in app_configs wins. */
