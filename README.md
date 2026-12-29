@@ -113,6 +113,17 @@ Upserts a starter Instagram whitelist into `ig_sources` (Bangkok art/culture ven
 
 The seed reads `DATABASE_URL` from `.env` and refuses to run without it. If it ever exits with that message, seeding silently into the wrong database is what it just prevented — an empty `ig_sources` shows up downstream as an ingestion run with `sources_total = 0`.
 
+## Refreshing IG source names and pictures
+
+Sources added before names and pictures came from Instagram have no picture. This reads both again for every source and overwrites the stored display name:
+
+```bash
+docker exec naidee-core-service node build/src/scripts/refresh-ig-profiles.js            # every source
+docker exec naidee-core-service node build/src/scripts/refresh-ig-profiles.js --missing  # only those without a picture
+```
+
+Run it in the container: Instagram is asked through Ingestion-Service, which is on the internal network only. An account Instagram does not find is reported and skipped. A rejected token or a rate limit stops the run; continue later with `--missing`.
+
 ## Merging duplicate venues
 
 Ingestion treats a location inside a venue's radius (`venues.radius_m`, or the `VENUE_DEFAULT_RADIUS_M` setting, 10 m) as that venue. That applies to new posts only. `venues:merge` does the same for rows that already exist:
