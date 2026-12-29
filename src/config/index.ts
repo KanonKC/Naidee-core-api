@@ -20,4 +20,7 @@ export default interface Configurations {
     osrmBaseUrl: string;
     /** Whether Day Trip is open to the public. Admin value in app_configs wins. */
     dayTripEnabled: boolean;
+    /** The Meta app that exchanges Instagram tokens for 60-day ones. Admin values in app_configs win. */
+    metaAppId: string;
+    metaAppSecret: string;
 }

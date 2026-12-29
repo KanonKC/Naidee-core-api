@@ -60,7 +60,12 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 | POST | `/api/admin/configs/:key/test` | check a candidate value (IG token against Graph API, Anthropic key against `/v1/models`, webhook by sending a test message) without saving |
 | POST | `/api/admin/configs/:key/reveal` | one secret in full, body `{ "source": "admin" \| "default" }`. Needs `x-admin-actor`; an audit row is written before the value is returned, and the value is never logged |
 | GET | `/api/admin/configs/audit` | who changed or revealed which key, when (never the value) |
+| POST | `/api/admin/ig-token/exchange` | turn a Graph API Explorer token into a 60-day one, body `{ "token" }`, with `META_APP_ID` and `META_APP_SECRET`. Returns `{ access_token, expires_at, missing_permissions }` (the last two `null` when Meta did not say) and saves nothing: `PUT /api/admin/configs/IG_ACCESS_TOKEN` puts it into use. `422` with `details.code` `meta_app_not_configured` or `meta_rejected` (plus `meta_code`), `503` `meta_unavailable`. The tokens are never logged |
 | POST | `/api/admin/travel/matrix` | travel time between 2 to 12 points for Day Trip, body `{ "points": [{ "lat", "lng", "venue_id"? }] }`. Each pair gives the faster of walking (OSRM when `OSRM_BASE_URL` is set, else straight line ×1.3 at 80 m/min) and rail via `transit_links` (500 m/min, 4 min boarding, 4 min per change), with the legs. Points with a `venue_id` use its stored station walks |
+
+Admin settings live in `app_configs` and are read by Ingestion-Service ahead of its env vars. Secrets are AES-256-GCM encrypted with `CONFIG_ENCRYPTION_KEY`, which both services must share. The editable keys are listed in `src/admin/config-keys.ts` and must match Ingestion-Service's `internal/config/overrides.go`, except the ones core-api reads itself (`owner: "core-api"`, now `NEAR_TRANSIT_WALK_MIN`, `VENUE_ICON_SIZE_PX`, `DAY_TRIP_ENABLED`, `META_APP_ID` and `META_APP_SECRET`), which `src/libs/live-config.ts` handles here. Env secrets are only visible to Ingestion-Service, so revealing a default asks it for the value encrypted with the same key.
+
+Admin env vars: `INGESTION_BASE_URL` (internal URL of Ingestion-Service, `http://naidee-ingestion-service:8082` on the shared `naidee-network`), `INGESTION_ADMIN_API_KEY` (its `ADMIN_API_KEY`), `CONFIG_ENCRYPTION_KEY` (`openssl rand -base64 32`). Optional: `META_APP_ID`, `META_APP_SECRET`, better set from the admin page.
 
 ### Correction log
 
@@ -72,10 +77,6 @@ FROM correction_logs
 WHERE origin = 'ai' AND prompt_hash IS NOT NULL
 ORDER BY created_at DESC;
 ```
-
-Admin settings live in `app_configs` and are read by Ingestion-Service ahead of its env vars. Secrets are AES-256-GCM encrypted with `CONFIG_ENCRYPTION_KEY`, which both services must share. The editable keys are listed in `src/admin/config-keys.ts` and must match Ingestion-Service's `internal/config/overrides.go`, except the ones core-api reads itself (`owner: "core-api"`, now `NEAR_TRANSIT_WALK_MIN`, `VENUE_ICON_SIZE_PX` and `DAY_TRIP_ENABLED`), which `src/libs/live-config.ts` applies here. Env secrets are only visible to Ingestion-Service, so revealing a default asks it for the value encrypted with the same key.
-
-Admin env vars: `INGESTION_BASE_URL` (internal URL of Ingestion-Service, `http://naidee-ingestion-service:8082` on the shared `naidee-network`), `INGESTION_ADMIN_API_KEY` (its `ADMIN_API_KEY`), `CONFIG_ENCRYPTION_KEY` (`openssl rand -base64 32`).
 
 ## Day Trip
 

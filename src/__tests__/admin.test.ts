@@ -46,7 +46,7 @@ test("catalog matches what Ingestion-Service accepts", () => {
         ].sort()
     );
     // Read by core-api itself; Ingestion-Service skips these rows (foreignKeys).
-    assert.deepEqual(CONFIG_KEYS.filter((entry) => entry.owner === "core-api").map((entry) => entry.key).sort(), ["DAY_TRIP_ENABLED", "NEAR_TRANSIT_WALK_MIN", "VENUE_ICON_SIZE_PX"]);
+    assert.deepEqual(CONFIG_KEYS.filter((entry) => entry.owner === "core-api").map((entry) => entry.key).sort(), ["DAY_TRIP_ENABLED", "META_APP_ID", "META_APP_SECRET", "NEAR_TRANSIT_WALK_MIN", "VENUE_ICON_SIZE_PX"]);
     for (const key of ["DATABASE_URL", "PORT", "ENV", "HTTP_BIND_ADDRESS", "ADMIN_API_KEY", "INGESTION_ADMIN_API_KEY", "CONFIG_ENCRYPTION_KEY"]) {
         assert.equal(findConfigKey(key), undefined, `${key} must stay env only`);
     }
