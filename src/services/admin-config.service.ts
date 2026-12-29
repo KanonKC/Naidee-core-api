@@ -4,7 +4,7 @@ import { BadRequestError, InternalServerError, NotFoundError, UnprocessableEntit
 import { callIngestion } from "@/libs/ingestion-client";
 import { decryptValue, encryptValue, fingerprint, isValidEncryptionKey, mask } from "@/libs/secret-box";
 import { CONFIG_GROUPS, CONFIG_KEYS, ConfigKey, findConfigKey } from "@/admin/config-keys";
-import { envDefault, refreshLiveConfig } from "@/libs/live-config";
+import { envDefault, envValue, refreshLiveConfig } from "@/libs/live-config";
 import { AppConfigRepository, StoredConfig } from "@/repositories/app-config.repository";
 import TLogger, { Layer } from "@/logging/logger";
 
@@ -140,19 +140,33 @@ export class AdminConfigService {
         if (!actor) throw new BadRequestError("x-admin-actor is required to reveal a secret");
         const { source } = parsed.data;
 
-        const sealed = source === "admin" ? (await this.repository.find(entry.key))?.value_encrypted : await this.sealedDefault(entry.key, actor);
-        if (!sealed) throw new NotFoundError(`${entry.key} has no ${source} value`);
-
         let value: string;
-        try {
-            value = decryptValue(config.configEncryptionKey, sealed);
-        } catch {
-            throw new UnprocessableEntityError("Cannot decrypt the value: CONFIG_ENCRYPTION_KEY is missing, or differs from the one it was saved with");
+        if (source === "default" && entry.owner === "core-api") {
+            value = envValue(entry.key);
+        } else {
+            const sealed = source === "admin" ? (await this.repository.find(entry.key))?.value_encrypted : await this.sealedDefault(entry.key, actor);
+            value = sealed ? this.unseal(sealed) : "";
         }
+        if (!value) throw new NotFoundError(`${entry.key} has no ${source} value`);
 
         await this.repository.recordReveal(entry.key, source, actor, fingerprint(value));
         logger.setContext("adminConfig.reveal", { silent: true }).info({ message: "Admin secret revealed", data: { key: entry.key, source, actor } });
         return { key: entry.key, source, value };
+    }
+
+    /** The value in force of a setting core-api owns, secrets in full. Server-side use only; "" when unset. */
+    async ownValue(key: "META_APP_ID" | "META_APP_SECRET"): Promise<string> {
+        const row = await this.repository.find(key);
+        if (row?.value_encrypted) return this.unseal(row.value_encrypted);
+        return row?.value || envValue(key);
+    }
+
+    private unseal(sealed: string): string {
+        try {
+            return decryptValue(config.configEncryptionKey, sealed);
+        } catch {
+            throw new UnprocessableEntityError("Cannot decrypt the value: CONFIG_ENCRYPTION_KEY is missing, or differs from the one it was saved with");
+        }
     }
 
     /** The env value, which only Ingestion-Service can see. It crosses the network encrypted. */
@@ -252,7 +266,8 @@ export class AdminConfigService {
         }
     }
 
-    private async currentValue(key: string, fallback: string): Promise<string> {
+    /** The value in force of a setting that is not a secret. */
+    async currentValue(key: string, fallback: string): Promise<string> {
         const row = await this.repository.find(key);
         if (row?.value) return row.value;
         const status = await this.ingestionStatus();
