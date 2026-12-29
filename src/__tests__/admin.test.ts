@@ -157,7 +157,8 @@ test("summary keeps transit and walking apart from the three pipeline steps", as
         transitState: async () => ({ stations: 210, refreshed_at: new Date("2026-12-24T00:00:00Z"), venues_pending: 12 }),
         foodState: async () => ({ sources: ["guinhungry"], awaiting_posts: 3, places_visible: 29, places_to_review: 4 })
     } as unknown as AdminRunsRepository;
-    const ingestion = stubIngestion(200, { run_all_in_progress: false, steps: {} });
+    const token = { state: "unusable", reason: "rejected", code: 190, message: "expired", since: null, checked_at: null };
+    const ingestion = stubIngestion(200, { run_all_in_progress: false, steps: {}, instagram_token: token });
     try {
         const summary = await new AdminPipelineService(runs).summary();
         assert.deepEqual(summary.steps.map((entry) => entry.step), ["ingestion", "filter", "processing"]);
@@ -169,6 +170,8 @@ test("summary keeps transit and walking apart from the three pipeline steps", as
         assert.equal(summary.transit.stations, 210);
         assert.equal(summary.transit.refreshed_at, "2026-12-24T00:00:00.000Z");
         assert.equal(summary.transit.venues_pending, 12);
+        assert.equal(summary.ingestion_reachable, true);
+        assert.deepEqual(summary.instagram_token, token);
     } finally {
         ingestion.restore();
     }
