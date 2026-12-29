@@ -152,6 +152,14 @@ test("a core-api setting applies at once without Ingestion-Service", async () =>
     assert.equal(liveConfig.nearTransitWalkMin, before);
 });
 
+test("the IG profile batch size follows the admin value", async () => {
+    assert.equal(liveConfig.igProfileBatchSize, 10);
+    assert.equal((await service.set("IG_PROFILE_BATCH_SIZE", { value: "5" }, ACTOR)).state, "applied");
+    assert.equal(liveConfig.igProfileBatchSize, 5);
+    await service.reset("IG_PROFILE_BATCH_SIZE", ACTOR);
+    assert.equal(liveConfig.igProfileBatchSize, 10);
+});
+
 test("the public map config follows the admin icon size and exposes nothing else", async () => {
     const read = () => {
         let body: unknown;
