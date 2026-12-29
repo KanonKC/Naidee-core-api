@@ -52,7 +52,7 @@ function serializeVenue(venue: EventWithVenue["venue"]) {
  * The picture of a post: our own copy first, because Instagram's links expire
  * after a few days. A video's media_url is the video file, never a picture.
  */
-function pictureOf(post: EventWithVenue["raw_post"]): string | null {
+export function pictureOf(post: EventWithVenue["raw_post"]): string | null {
     if (!post) return null;
     return post.image_url ?? post.thumbnail_url ?? (post.media_type === "VIDEO" ? null : post.media_url) ?? null;
 }

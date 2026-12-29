@@ -1,6 +1,8 @@
 import { prisma } from "@/libs/prisma";
 import { Prisma } from "../../generated/prisma/client";
 import { BadRequestError, ConflictError, NotFoundError } from "@/errors";
+import { venueCorrections } from "@/libs/corrections";
+import { writeCorrections } from "@/repositories/correction-logs.repository";
 import { distanceMeters, normalizeVenueName, placeInside } from "@/libs/venue-merge";
 
 export interface VenueBulkUpdateItem {
@@ -45,6 +47,21 @@ async function lockVenues(tx: Tx, ids: bigint[]) {
     return byId;
 }
 
+/** Fails when another venue than `ownId` goes by the name. */
+async function assertNameFree(tx: Tx, name: string, normalized: string, ownId?: bigint): Promise<void> {
+    const [sameName, sameAlias] = await Promise.all([
+        tx.venue.findUnique({ where: { name_normalized: normalized } }),
+        tx.venueAlias.findUnique({ where: { name_normalized: normalized }, include: { venue: true } })
+    ]);
+    const other = sameName ?? (sameAlias && sameAlias.venue_id !== ownId ? sameAlias.venue : null);
+    if (other) {
+        throw new ConflictError(`"${name}" already belongs to venue ${other.id} (${other.name})`, {
+            code: "venue_name_taken",
+            venue: { id: other.id.toString(), name: other.name }
+        });
+    }
+}
+
 /**
  * Renaming keeps the old name as an alias. Without it the next post that uses
  * the old name would not find this venue and would create a second one.
@@ -56,17 +73,7 @@ async function rename(tx: Tx, id: bigint, name: string): Promise<string> {
     const current = (await lockVenues(tx, [id])).get(id)!;
     if (normalized === current.name_normalized) return normalized;
 
-    const [sameName, sameAlias] = await Promise.all([
-        tx.venue.findUnique({ where: { name_normalized: normalized } }),
-        tx.venueAlias.findUnique({ where: { name_normalized: normalized }, include: { venue: true } })
-    ]);
-    const other = sameName ?? (sameAlias && sameAlias.venue_id !== id ? sameAlias.venue : null);
-    if (other) {
-        throw new ConflictError(`"${name}" already belongs to venue ${other.id} (${other.name})`, {
-            code: "venue_name_taken",
-            venue: { id: other.id.toString(), name: other.name }
-        });
-    }
+    await assertNameFree(tx, name, normalized, id);
 
     await tx.venueAlias.deleteMany({ where: { name_normalized: normalized } });
     await tx.venueAlias.upsert({
@@ -75,6 +82,43 @@ async function rename(tx: Tx, id: bigint, name: string): Promise<string> {
         update: { venue_id: id, name: current.name, detail_text: null }
     });
     return normalized;
+}
+
+/** Applies one edit and returns the venue as it was and as it is. */
+export async function updateVenue(tx: Tx, item: VenueBulkUpdateItem): Promise<{ before: Venue; after: Venue }> {
+    const { aliases: _aliases, ...before } = (await lockVenues(tx, [item.id])).get(item.id)!;
+    const nameNormalized = item.name !== undefined ? await rename(tx, item.id, item.name) : undefined;
+    // New coordinates make the stored station matches stale. Dropping them and
+    // clearing transit_tagged_at queues the venue for Ingestion's next tagging pass.
+    const moved = item.lat !== undefined || item.lng !== undefined;
+    if (moved) {
+        await tx.venueTransit.deleteMany({ where: { venue_id: item.id } });
+    }
+    const after = await tx.venue.update({
+        where: { id: item.id },
+        data: {
+            name: item.name,
+            name_normalized: nameNormalized,
+            name_th: item.name_th,
+            address_text: item.address_text,
+            lat: item.lat,
+            lng: item.lng,
+            marker_icon: item.marker_icon,
+            radius_m: item.radius_m,
+            transit_tagged_at: moved ? null : undefined
+        }
+    });
+    return { before, after };
+}
+
+export type NewVenue = Pick<Venue, "name" | "name_th" | "address_text" | "lat" | "lng">;
+
+/** A venue an admin adds by hand. Ingestion matches its stations on its next run. */
+export async function createVenue(tx: Tx, venue: NewVenue): Promise<Venue> {
+    const normalized = normalizeVenueName(venue.name);
+    if (!normalized) throw new BadRequestError("name must contain letters or digits");
+    await assertNameFree(tx, venue.name, normalized);
+    return tx.venue.create({ data: { ...venue, name_normalized: normalized } });
 }
 
 export class VenuesRepository {
@@ -87,43 +131,16 @@ export class VenuesRepository {
     }
 
     /**
-     * Updates every venue in one transaction — either all rows apply or none do.
-     * Uses an interactive transaction (not the array form) so a missing id can
-     * be reported by value instead of a generic P2025.
+     * Updates every venue in one transaction, all rows or none, and logs what
+     * each edit corrected.
      */
-    bulkUpdate(items: VenueBulkUpdateItem[]) {
+    bulkUpdate(items: VenueBulkUpdateItem[], actor: string | null) {
         return prisma.$transaction(async (tx) => {
             const results = [];
             for (const item of items) {
-                const nameNormalized = item.name !== undefined ? await rename(tx, item.id, item.name) : undefined;
-                // New coordinates make the stored station matches stale. Dropping them and
-                // clearing transit_tagged_at queues the venue for Ingestion's next tagging pass.
-                const moved = item.lat !== undefined || item.lng !== undefined;
-                if (moved) {
-                    await tx.venueTransit.deleteMany({ where: { venue_id: item.id } });
-                }
-                try {
-                    const updated = await tx.venue.update({
-                        where: { id: item.id },
-                        data: {
-                            name: item.name,
-                            name_normalized: nameNormalized,
-                            name_th: item.name_th,
-                            address_text: item.address_text,
-                            lat: item.lat,
-                            lng: item.lng,
-                            marker_icon: item.marker_icon,
-                            radius_m: item.radius_m,
-                            transit_tagged_at: moved ? null : undefined
-                        }
-                    });
-                    results.push(updated);
-                } catch (error) {
-                    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
-                        throw new NotFoundError(`Venue not found: id=${item.id}`);
-                    }
-                    throw error;
-                }
+                const { before, after } = await updateVenue(tx, item);
+                await writeCorrections(tx, venueCorrections(before, after, null), { actor });
+                results.push(after);
             }
             return results;
         }, TRANSACTION);

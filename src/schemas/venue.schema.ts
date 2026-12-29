@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const venueBulkUpdateItemSchema = z
+export const venueBulkUpdateItemSchema = z
     .object({
         id: z.union([z.string(), z.number()]),
         name: z.string().min(1).max(255).optional(),

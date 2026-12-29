@@ -55,7 +55,7 @@ export class VenuesService {
         return { default_radius_m: defaultRadius, data: venues.map(serializeDetail) };
     }
 
-    async bulkUpdate(body: unknown) {
+    async bulkUpdate(body: unknown, actor: string | undefined) {
         const parsed = venueBulkUpdateSchema.safeParse(body);
         if (!parsed.success) {
             throw new BadRequestError(parsed.error.issues.map((issue) => issue.message).join("; "));
@@ -72,7 +72,7 @@ export class VenuesService {
             items.push({ ...item, id: parseId(idStr, "venue") });
         }
 
-        const updated = await this.repository.bulkUpdate(items);
+        const updated = await this.repository.bulkUpdate(items, actor ?? null);
         return updated.map(serializeVenue);
     }
 
