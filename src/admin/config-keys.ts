@@ -106,8 +106,8 @@ export const CONFIG_KEYS: ConfigKey[] = [
             label: "Instagram access token",
             secret: true,
             description: "Token แบบ long-lived ที่ใช้เรียก Instagram Graph API ทุกครั้งที่ดึงโพสต์",
-            note: "มีอายุ 60 วัน ต้องเปลี่ยนก่อนหมดอายุ ถ้า token ใช้ไม่ได้ ขั้น Ingest จะหยุด และ service จะไม่ยอม start",
-            used_in: [inIngestion("Ingest", "providers/instagram/instagram.go"), inIngestion("ตรวจ token ตอน start", "services/ingestion/ingestion.service.go")],
+            note: "มีอายุ 60 วัน ต้องเปลี่ยนก่อนหมดอายุ ถ้า token ใช้ไม่ได้ จะดึงโพสต์ใหม่ไม่ได้จนกว่าจะเปลี่ยน แต่ส่วนอื่นยังทำงานต่อ ดูสถานะได้ที่หน้า Dashboard",
+            used_in: [inIngestion("Ingest", "providers/instagram/instagram.go"), inIngestion("ตรวจสถานะ token", "providers/instagram/tokenstatus.go")],
             schema: nonEmpty
         },
         {

@@ -76,6 +76,23 @@ function serializeBigInts<T>(value: T): T {
     return JSON.parse(JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? v.toString() : v)));
 }
 
+/** Whether Ingestion-Service can use Instagram, as it reports it. */
+export interface InstagramTokenStatus {
+    state: "ok" | "unusable" | "unknown";
+    reason?: "missing" | "rejected" | "permission";
+    code?: number;
+    message?: string;
+    since: string | null;
+    checked_at: string | null;
+}
+
+interface PipelineStatus {
+    run_all_in_progress: boolean;
+    steps: Record<string, { next_run: string | null }>;
+    /** Missing from an Ingestion-Service older than the token status. */
+    instagram_token?: InstagramTokenStatus;
+}
+
 export interface TriggerResult {
     httpStatus: number;
     body: { status: string; step: Step | "all"; run_id: string | null; message?: string };
@@ -128,7 +145,7 @@ export class AdminPipelineService {
             this.runs.latest("food"),
             this.runs.latestOpen("food"),
             this.runs.foodState(),
-            callIngestion<{ run_all_in_progress: boolean; steps: Record<string, { next_run: string | null }> }>("GET", "/api/v1/admin/pipeline/status")
+            callIngestion<PipelineStatus>("GET", "/api/v1/admin/pipeline/status")
                 .then((res) => (res.status === 200 ? { ok: true as const, body: res.body } : { ok: false as const, error: `answered ${res.status}` }))
                 .catch((error: Error) => ({ ok: false as const, error: error.message }))
         ]);
@@ -159,6 +176,8 @@ export class AdminPipelineService {
                 ...foodState
             },
             run_all_in_progress: status.ok ? status.body.run_all_in_progress : null,
+            // Up is not the same as ready: without a usable token it cannot fetch posts.
+            instagram_token: status.ok ? status.body.instagram_token ?? null : null,
             ingestion_reachable: status.ok,
             ingestion_error: status.ok ? null : status.error
         };
