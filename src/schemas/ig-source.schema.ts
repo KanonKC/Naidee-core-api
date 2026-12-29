@@ -18,15 +18,13 @@ const username = z
     .transform(normalizeIgUsername)
     .pipe(z.string().regex(/^[a-z0-9._]{1,30}$/, "username may only have a-z, 0-9, dots and underscores, up to 30 characters"));
 
-const displayName = z.string().trim().min(1).max(255).nullable();
-
 /** event: posts become events. food: posts become places on the food map. */
 const kind = z.enum(["event", "food"]);
 
+// The name and picture are not accepted: they are read from Instagram.
 export const igSourceCreateSchema = z
     .object({
         username,
-        display_name: displayName.optional(),
         kind: kind.default("event"),
         is_active: z.boolean().default(true)
     })
@@ -35,14 +33,20 @@ export const igSourceCreateSchema = z
 export const igSourceUpdateSchema = z
     .object({
         username: username.optional(),
-        display_name: displayName.optional(),
         kind: kind.optional(),
         is_active: z.boolean().optional()
     })
     .strict()
     .refine((body) => Object.values(body).some((value) => value !== undefined), {
-        message: "At least one of username, display_name, kind, is_active must be provided"
+        message: "At least one of username, kind, is_active must be provided"
     });
 
 export type IgSourceCreate = z.infer<typeof igSourceCreateSchema>;
 export type IgSourceUpdate = z.infer<typeof igSourceUpdateSchema>;
+
+/** What an account shows about itself on Instagram. */
+export interface IgProfile {
+    username: string;
+    display_name: string | null;
+    profile_image_url: string | null;
+}

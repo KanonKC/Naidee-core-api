@@ -42,6 +42,7 @@ router.delete("/admin/venues/:id/aliases/:aliasId", authenticateAdmin, (req, res
 router.get("/admin/ig-sources", authenticateAdmin, (req, res, next) => igSourcesController.list(req, res, next));
 router.post("/admin/ig-sources", authenticateAdmin, (req, res, next) => igSourcesController.create(req, res, next));
 router.patch("/admin/ig-sources/:id", authenticateAdmin, (req, res, next) => igSourcesController.update(req, res, next));
+router.post("/admin/ig-sources/:id/refresh-profile", authenticateAdmin, (req, res, next) => igSourcesController.refreshProfile(req, res, next));
 
 router.get("/admin/food-places", authenticateAdmin, FoodPlacesController.adminList);
 router.post("/admin/food-places/merge", authenticateAdmin, FoodPlacesController.adminMerge);

@@ -1,7 +1,7 @@
 import { prisma } from "@/libs/prisma";
-import { Prisma } from "../../generated/prisma/client";
+import { Prisma, type IgSource } from "../../generated/prisma/client";
 import { ConflictError, NotFoundError } from "@/errors";
-import type { IgSourceCreate, IgSourceUpdate } from "@/schemas/ig-source.schema";
+import type { IgProfile, IgSourceCreate, IgSourceUpdate } from "@/schemas/ig-source.schema";
 
 const WITH_COUNT = { _count: { select: { raw_posts: true } } } as const;
 
@@ -12,7 +12,7 @@ export type IgSourceWithCount = Prisma.IgSourceGetPayload<{ include: typeof WITH
  * another username, starts a new failure streak: Ingestion deactivates at a
  * fixed count, so an old streak would switch it off again on the next error.
  */
-export function igSourceChanges(current: { username: string; is_active: boolean }, update: IgSourceUpdate, now = new Date()): Prisma.IgSourceUpdateInput {
+export function igSourceChanges(current: { username: string; is_active: boolean }, update: IgSourceUpdate & Partial<IgProfile>, now = new Date()): Prisma.IgSourceUpdateInput {
     const reactivated = update.is_active === true && !current.is_active;
     const renamed = update.username !== undefined && update.username !== current.username;
     return {
@@ -28,7 +28,18 @@ export class IgSourcesRepository {
         return prisma.igSource.findMany({ include: WITH_COUNT, orderBy: { username: "asc" } });
     }
 
-    async create(source: IgSourceCreate): Promise<IgSourceWithCount> {
+    async get(id: bigint): Promise<IgSource> {
+        const source = await prisma.igSource.findUnique({ where: { id } });
+        if (!source) throw new NotFoundError(`IG source not found: id=${id}`);
+        return source;
+    }
+
+    /** Throws when another source has the username. */
+    assertUsernameFree(username: string, selfId?: bigint): Promise<void> {
+        return assertUsernameFree(prisma, username, selfId);
+    }
+
+    async create(source: IgSourceCreate & IgProfile): Promise<IgSourceWithCount> {
         try {
             return await prisma.$transaction(async (tx) => {
                 await assertUsernameFree(tx, source.username);
@@ -39,7 +50,7 @@ export class IgSourcesRepository {
         }
     }
 
-    async update(id: bigint, update: IgSourceUpdate): Promise<IgSourceWithCount> {
+    async update(id: bigint, update: IgSourceUpdate & Partial<IgProfile>): Promise<IgSourceWithCount> {
         try {
             return await prisma.$transaction(async (tx) => {
                 // Locked so a sync finishing now cannot change the row between the read and the write.
