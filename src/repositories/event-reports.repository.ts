@@ -9,6 +9,7 @@ import type { EventCorrection, EventUpdate } from "@/schemas/event-report.schema
 
 /** How many reports one inbox page reads. */
 const LIST_LIMIT = 500;
+const DAY_MS = 86_400_000;
 
 const reportedEvent = {
     include: {
@@ -22,13 +23,15 @@ const reportedEvent = {
 type EventRow = Prisma.EventGetPayload<{}>;
 
 /** The columns to write, or an error when the result would not make sense. */
-export function eventChanges(event: Pick<EventRow, "start_at" | "end_at" | "price_min" | "price_max">, update: EventUpdate): EventUpdate {
+export function eventChanges(event: Pick<EventRow, "start_at" | "end_at" | "end_time_known" | "price_min" | "price_max">, update: EventUpdate): EventUpdate {
     const changes = { ...update };
     const next = { ...event, ...changes };
     // Without a date there is no time to know.
     if (changes.start_at === null) changes.start_time_known = false;
     if (changes.end_at === null) changes.end_time_known = false;
-    if ((changes.start_at !== undefined || changes.end_at !== undefined) && next.start_at && next.end_at && next.end_at < next.start_at) {
+    // An end day without a time is stored as its midnight but lasts all of that day.
+    const endsBy = next.end_at && next.end_at.getTime() + (next.end_time_known ? 0 : DAY_MS - 1);
+    if ((changes.start_at !== undefined || changes.end_at !== undefined) && next.start_at && endsBy && endsBy < next.start_at.getTime()) {
         throw new BadRequestError("end_at must not be before start_at");
     }
     if ((changes.price_min !== undefined || changes.price_max !== undefined) && next.price_min !== null && next.price_max !== null && next.price_max < next.price_min) {

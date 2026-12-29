@@ -41,6 +41,9 @@ test("a corrected time is kept from Ingestion together with whether it is known"
 test("an edit cannot leave the event with impossible dates or prices", () => {
     const day = (value: string) => new Date(value);
     assert.throws(() => eventChanges(event, { end_at: day("2026-01-01T00:00:00Z") }), /end_at/);
+    const evening = { start_at: day("2027-01-02T12:00:00Z"), end_at: day("2027-01-01T17:00:00Z") };
+    assert.ok(eventChanges(event, evening));
+    assert.throws(() => eventChanges(event, { ...evening, end_time_known: true }), /end_at/);
     assert.throws(() => eventChanges({ ...event, price_min: 500 }, { price_max: 100 }), /price_max/);
     assert.deepEqual(eventChanges(event, { start_at: null }), { start_at: null, start_time_known: false });
     // A row that was already wrong can still have its title corrected.
