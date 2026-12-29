@@ -64,6 +64,7 @@ router.put("/admin/configs/:key", authenticateAdmin, AdminController.setConfig);
 router.delete("/admin/configs/:key", authenticateAdmin, AdminController.resetConfig);
 router.post("/admin/configs/:key/test", authenticateAdmin, AdminController.testConfig);
 router.post("/admin/configs/:key/reveal", authenticateAdmin, AdminController.revealConfig);
+router.post("/admin/ig-token/exchange", authenticateAdmin, AdminController.exchangeIgToken);
 router.post("/admin/travel/matrix", authenticateAdmin, travelMatrix);
 
 export default router;

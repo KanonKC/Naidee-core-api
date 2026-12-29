@@ -1,9 +1,11 @@
 import { Request, Response, NextFunction } from "express";
 import { AdminPipelineService } from "@/services/admin-pipeline.service";
 import { AdminConfigService } from "@/services/admin-config.service";
+import { IgTokenService } from "@/services/ig-token.service";
 
 const pipeline = new AdminPipelineService();
 const configs = new AdminConfigService();
+const igToken = new IgTokenService(configs);
 
 /**
  * Who pressed the button, as the website's server forwarded it. Trusted only
@@ -59,6 +61,10 @@ export const AdminController = {
     revealConfig: wrap(async (req, res) => {
         res.set("Cache-Control", "no-store");
         res.json(await configs.reveal(String(req.params.key), req.body, actor(req)));
+    }),
+    exchangeIgToken: wrap(async (req, res) => {
+        res.set("Cache-Control", "no-store");
+        res.json(await igToken.exchange(req.body, actor(req)));
     }),
     configAudit: wrap(async (_req, res) => {
         res.json({ data: await configs.audit() });

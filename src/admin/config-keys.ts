@@ -106,7 +106,7 @@ export const CONFIG_KEYS: ConfigKey[] = [
             label: "Instagram access token",
             secret: true,
             description: "Token แบบ long-lived ที่ใช้เรียก Instagram Graph API ทุกครั้งที่ดึงโพสต์",
-            note: "มีอายุ 60 วัน ต้องเปลี่ยนก่อนหมดอายุ ถ้า token ใช้ไม่ได้ จะดึงโพสต์ใหม่ไม่ได้จนกว่าจะเปลี่ยน แต่ส่วนอื่นยังทำงานต่อ ดูสถานะได้ที่หน้า Dashboard",
+            note: "มีอายุ 60 วัน ต้องเปลี่ยนก่อนหมดอายุ ถ้า token ใช้ไม่ได้ จะดึงโพสต์ใหม่ไม่ได้จนกว่าจะเปลี่ยน แต่ส่วนอื่นยังทำงานต่อ ออก token ใหม่ได้ที่หน้า IG Token",
             used_in: [inIngestion("Ingest", "providers/instagram/instagram.go"), inIngestion("ตรวจสถานะ token", "providers/instagram/tokenstatus.go")],
             schema: nonEmpty
         },
@@ -134,6 +134,25 @@ export const CONFIG_KEYS: ConfigKey[] = [
             note: "ช่องจำนวนในปุ่มรันที่หน้า Dashboard ใช้แทนค่านี้ได้เฉพาะรอบนั้น",
             used_in: [inIngestion("Ingest", "services/ingestion/ingestion.service.go")],
             schema: positiveInt(100)
+        },
+        {
+            key: "META_APP_ID",
+            owner: "core-api",
+            label: "Meta App ID",
+            description: "เลข id ของ app ใน Meta for Developers ใช้ตอนแลก token เป็นแบบ 60 วันในหน้า IG Token",
+            note: "ต้องเป็น app เดียวกับที่เลือกใน Graph API Explorer ตอนออก token",
+            used_in: [inCore("หน้า IG Token", "services/ig-token.service.ts")],
+            schema: z.string().trim().regex(/^\d+$/, "must be numeric")
+        },
+        {
+            key: "META_APP_SECRET",
+            owner: "core-api",
+            label: "Meta App Secret",
+            secret: true,
+            description: "App secret ของ app เดียวกัน อยู่ที่ App settings > Basic ใน Meta for Developers",
+            note: "ถ้า reset secret ใน Meta ต้องมาเปลี่ยนที่นี่ด้วย",
+            used_in: [inCore("หน้า IG Token", "services/ig-token.service.ts")],
+            schema: nonEmpty
         }
     ]),
 

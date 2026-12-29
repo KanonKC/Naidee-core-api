@@ -16,7 +16,9 @@ const config: Configurations = {
     nearTransitWalkMin: Number(process.env.NEAR_TRANSIT_WALK_MIN) || 10,
     venueIconSizePx: Number(process.env.VENUE_ICON_SIZE_PX) || 32,
     osrmBaseUrl: (process.env.OSRM_BASE_URL || "").replace(/\/+$/, ""),
-    dayTripEnabled: (process.env.DAY_TRIP_ENABLED ?? "true").trim().toLowerCase() !== "false"
+    dayTripEnabled: (process.env.DAY_TRIP_ENABLED ?? "true").trim().toLowerCase() !== "false",
+    metaAppId: (process.env.META_APP_ID || "").trim(),
+    metaAppSecret: (process.env.META_APP_SECRET || "").trim()
 }
 
 export default config;
