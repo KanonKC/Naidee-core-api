@@ -16,6 +16,7 @@ services:
       - CONFIG_ENCRYPTION_KEY=${CONFIG_ENCRYPTION_KEY}
       - NEAR_TRANSIT_WALK_MIN=${NEAR_TRANSIT_WALK_MIN:-10}
       - VENUE_ICON_SIZE_PX=${VENUE_ICON_SIZE_PX:-32}
+      - IG_PROFILE_BATCH_SIZE=${IG_PROFILE_BATCH_SIZE:-10}
     networks:
       - naidee-network
   tunnel:

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { IgSourcesService } from "@/services/ig-sources.service";
+import { liveConfig } from "@/libs/live-config";
 import TLogger, { Layer } from "@/logging/logger";
 
 const logger = new TLogger(Layer.CONTROLLER);
@@ -10,7 +11,7 @@ const actorOf = (req: Request) => req.header("x-admin-actor")?.slice(0, 320);
 export class IgSourcesController {
     async list(_req: Request, res: Response, next: NextFunction) {
         try {
-            res.json({ data: await service.list() });
+            res.json({ data: await service.list(), profile_batch_size: liveConfig.igProfileBatchSize });
         } catch (error) {
             next(error);
         }
