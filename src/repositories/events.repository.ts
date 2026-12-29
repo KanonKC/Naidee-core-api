@@ -2,7 +2,7 @@ import { prisma } from "@/libs/prisma";
 import { Prisma } from "../../generated/prisma/client";
 import { liveConfig } from "@/libs/live-config";
 
-const PUBLIC_REVIEW_STATUSES = ["approved", "auto_published"];
+export const PUBLIC_REVIEW_STATUSES = ["approved", "auto_published"];
 
 export interface ListEventsFilters {
     from?: Date;

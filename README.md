@@ -14,6 +14,7 @@ Starts an Express server on `PORT` (default `8091`), CORS-restricted to `FRONTEN
 |---|---|---|
 | GET | `/api/events` | list events (`is_event=true`, `review_status` approved/auto_published, has a venue). Query: `from`, `to` (filters on `start_at`), `categories` (comma-separated, matches any), `near_transit=true` (venue has a rail station within `NEAR_TRANSIT_WALK_MIN` walking minutes, default 10). Each venue carries `nearest_station: { name, name_th, line, walk_min } \| null` and `near_transit: boolean` |
 | GET | `/api/events/:id` | one event's detail, including its raw post's caption/permalink/media. Its venue also carries `nearby_stations`: every stored station within `NEAR_TRANSIT_WALK_MIN`, closest first, same shape as `nearest_station`, one entry per line at an interchange |
+| POST | `/api/events/:id/reports` | a visitor says something is wrong, body `{ "topic": "venue" \| "event" }`. `201`; 30 per 10 minutes per caller |
 | GET | `/api/food-places` | shops for the food map: in Bangkok, with a pin, not hidden. Query: `categories` (comma-separated, matches any of `bakery`, `ice_cream`, `dessert`, `drinks`, `cafe`, `thai`, `japanese`, `korean`, `chinese`, `western`), `near_transit=true`. `location_precision` is `building`, `street` (approximate) or `manual`. Pictures are our own copies or null. `venue` (`{ id, name, lat, lng, marker_icon }` or null) is the venue with a sticker whose radius the shop is in, never for a `street` pin |
 | GET | `/api/food-places/:id` | one shop, with `nearby_stations`, its `posts` (newest first) and `source_username`. `404` when it is missing, hidden or merged |
 | GET | `/api/map-config` | display settings for the public map: `{ venue_icon_size_px, day_trip_enabled }` (`VENUE_ICON_SIZE_PX`, default 32; `DAY_TRIP_ENABLED`, default true). Nothing else from the config store is public |
@@ -37,6 +38,10 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 | GET | `/api/admin/runs/:step/:id/llm-calls` | the run's model calls with request, raw response and parsed result. Query: `result`, `after` (id), `limit` |
 | GET | `/api/admin/posts/:id` | a raw post with its IG payload, event and every model call made for it |
 | GET | `/api/admin/prompts/:hash` | a system prompt version |
+| GET | `/api/admin/event-reports` | reported events, newest report first, each with its reports, all editable fields, the post, and earlier corrections. Query: `status` = `open` (default) or `closed` |
+| GET | `/api/admin/event-reports/summary` | `{ open }`: how many events have an open report |
+| PATCH | `/api/admin/events/:id` | correct an event and its venue in one go, body `{ "event"?: { ...fields, "venue_id"? }, "venue"?: { "id", ...fields as in PATCH /admin/venues }, "new_venue"?: { "name", "name_th"?, "address_text"?, "lat"?, "lng"? }, "note"?, "report_ids"? }`. `new_venue` creates a venue and moves the event there. `venue` must be the venue the event ends up at. `report_ids` are closed as `fixed`. Every changed field becomes a `correction_logs` row and, on the event, is never overwritten by Ingestion again (`events.edited_fields`) |
+| POST | `/api/admin/events/:id/reports/dismiss` | close reports without a change, body `{ "report_ids" }` |
 | GET | `/api/admin/venues` | every venue with its radius, event count and other names, plus `default_radius_m` |
 | PATCH | `/api/admin/venues` | edit venues, body `{ "data": [{ "id", "name"?, "name_th"?, "address_text"?, "lat"?, "lng"?, "marker_icon"?, "radius_m"? }] }`. A rename keeps the old name as an alias; a name another venue has is a `409` with that venue in `details` |
 | POST | `/api/admin/venues/merge` | fold venues into one, body `{ "target_id", "source_ids" }`. Events move, the names become aliases, the source rows are deleted and recorded in `venue_merges` |
@@ -56,6 +61,17 @@ Every route below needs `x-api-key: $ADMIN_API_KEY`. Only the website's server c
 | POST | `/api/admin/configs/:key/reveal` | one secret in full, body `{ "source": "admin" \| "default" }`. Needs `x-admin-actor`; an audit row is written before the value is returned, and the value is never logged |
 | GET | `/api/admin/configs/audit` | who changed or revealed which key, when (never the value) |
 | POST | `/api/admin/travel/matrix` | travel time between 2 to 12 points for Day Trip, body `{ "points": [{ "lat", "lng", "venue_id"? }] }`. Each pair gives the faster of walking (OSRM when `OSRM_BASE_URL` is set, else straight line ×1.3 at 80 m/min) and rail via `transit_links` (500 m/min, 4 min boarding, 4 min per change), with the legs. Points with a `venue_id` use its stored station walks |
+
+### Correction log
+
+`correction_logs` keeps one row per field an admin changed, from the report inbox or the Venues page: `old_value`, `new_value`, what the model had answered (`ai_value`), and the post it read (`caption`, `posted_at`). `origin` tells whose mistake it was: `ai`, `geocoder` (pin and address), `system` (publishing rules) or `admin` (an earlier correction). To collect examples for the extraction prompt:
+
+```sql
+SELECT field, caption, posted_at, ai_value, new_value, note
+FROM correction_logs
+WHERE origin = 'ai' AND prompt_hash IS NOT NULL
+ORDER BY created_at DESC;
+```
 
 Admin settings live in `app_configs` and are read by Ingestion-Service ahead of its env vars. Secrets are AES-256-GCM encrypted with `CONFIG_ENCRYPTION_KEY`, which both services must share. The editable keys are listed in `src/admin/config-keys.ts` and must match Ingestion-Service's `internal/config/overrides.go`, except the ones core-api reads itself (`owner: "core-api"`, now `NEAR_TRANSIT_WALK_MIN`, `VENUE_ICON_SIZE_PX` and `DAY_TRIP_ENABLED`), which `src/libs/live-config.ts` applies here. Env secrets are only visible to Ingestion-Service, so revealing a default asks it for the value encrypted with the same key.
 

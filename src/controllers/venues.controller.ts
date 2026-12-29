@@ -17,7 +17,7 @@ export class VenuesController {
     async bulkUpdate(req: Request, res: Response, next: NextFunction) {
         logger.setContext("venues.bulkUpdate", { silent: true });
         try {
-            const venues = await service.bulkUpdate(req.body);
+            const venues = await service.bulkUpdate(req.body, req.header("x-admin-actor")?.slice(0, 320));
             res.json({ data: venues });
         } catch (error) {
             next(error);

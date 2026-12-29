@@ -8,6 +8,7 @@ import { AdminController } from "@/controllers/admin.controller";
 import { travelMatrix } from "@/controllers/travel.controller";
 import { DayTripsController } from "@/controllers/day-trips.controller";
 import { FoodPlacesController } from "@/controllers/food-places.controller";
+import { EventReportsController } from "@/controllers/event-reports.controller";
 import { rateLimit } from "@/middleware/rate-limit";
 import { requireDayTrip } from "@/middleware/day-trip-enabled";
 
@@ -18,6 +19,8 @@ const igSourcesController = new IgSourcesController();
 
 router.get("/events", (req, res, next) => eventsController.list(req, res, next));
 router.get("/events/:id", (req, res, next) => eventsController.getById(req, res, next));
+// Many people can share one mobile network address, so this only stops floods.
+router.post("/events/:id/reports", rateLimit({ windowMs: 10 * 60_000, max: 30 }), EventReportsController.create);
 router.get("/map-config", getMapConfig);
 router.get("/food-places", FoodPlacesController.list);
 router.get("/food-places/:id", FoodPlacesController.getById);
@@ -33,6 +36,11 @@ router.post("/day-trips", saveLimit, DayTripsController.save);
 router.get("/day-trips/:token", DayTripsController.get);
 router.put("/day-trips/:token", saveLimit, DayTripsController.update);
 router.delete("/day-trips/:token", saveLimit, DayTripsController.remove);
+
+router.get("/admin/event-reports", authenticateAdmin, EventReportsController.list);
+router.get("/admin/event-reports/summary", authenticateAdmin, EventReportsController.summary);
+router.patch("/admin/events/:id", authenticateAdmin, EventReportsController.updateEvent);
+router.post("/admin/events/:id/reports/dismiss", authenticateAdmin, EventReportsController.dismiss);
 
 router.get("/admin/venues", authenticateAdmin, (req, res, next) => venuesController.list(req, res, next));
 router.patch("/admin/venues", authenticateAdmin, (req, res, next) => venuesController.bulkUpdate(req, res, next));
