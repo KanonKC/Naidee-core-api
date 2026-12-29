@@ -15,7 +15,10 @@ datasource db {
 model IgSource {
   id                   BigInt      @id @default(autoincrement())
   username             String      @unique
+  /// The account's name on Instagram, null when it has none.
   display_name         String?
+  /// Our own copy of the profile picture.
+  profile_image_url    String?
   /// event: posts go through Filter and Processing into events.
   /// food: posts go through the food job into food_places, and skip the other two.
   kind                 String      @default("event")
