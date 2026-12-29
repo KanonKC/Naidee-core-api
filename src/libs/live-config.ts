@@ -1,5 +1,6 @@
 import config from "@/config";
 import { findConfigKey } from "@/admin/config-keys";
+import { mask } from "@/libs/secret-box";
 import { AppConfigRepository } from "@/repositories/app-config.repository";
 import TLogger, { Layer } from "@/logging/logger";
 
@@ -25,10 +26,25 @@ const FIELDS: Record<string, "nearTransitWalkMin" | "venueIconSizePx"> = {
     NEAR_TRANSIT_WALK_MIN: "nearTransitWalkMin",
     VENUE_ICON_SIZE_PX: "venueIconSizePx"
 };
+/** Read from app_configs at the moment they are used, so they have no live copy. */
+const ON_DEMAND: Record<string, "metaAppId" | "metaAppSecret"> = {
+    META_APP_ID: "metaAppId",
+    META_APP_SECRET: "metaAppSecret"
+};
 const REFRESH_MS = 60_000;
 
-/** What a core-api key falls back to without an admin value. */
-export function envDefault(key: string): { env_source: "env" | "default"; env_value: string } | null {
+/** The env value of an on-demand key in full. Never log or list it: envDefault masks secrets. */
+export function envValue(key: string): string {
+    const field = ON_DEMAND[key];
+    return field ? config[field] : "";
+}
+
+/** What a core-api key falls back to without an admin value. Secrets are masked. */
+export function envDefault(key: string): { env_source: "env" | "default" | "unset"; env_value: string } | null {
+    if (ON_DEMAND[key]) {
+        const value = envValue(key);
+        return { env_source: value ? "env" : "unset", env_value: findConfigKey(key)?.secret ? mask(value) : value };
+    }
     const field = FIELDS[key] ?? FLAGS[key];
     if (!field) return null;
     return { env_source: process.env[key] ? "env" : "default", env_value: String(config[field]) };
